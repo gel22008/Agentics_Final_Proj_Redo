@@ -1,0 +1,309 @@
+/* Challenge screen (Gabriella). Uses Priyanshi's tokens.css values only. */
+
+.challenges {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.challenges__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.challenges__rules,
+.challenges__waiting {
+  color: var(--color-text-muted);
+}
+
+.challenges__status {
+  text-align: right;
+}
+
+/* ---- Timer ---- */
+
+.timer {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.timer--danger {
+  color: var(--color-danger);
+}
+
+.timer--penalty {
+  animation: timer-shake 0.4s ease-in-out 2;
+}
+
+.timer__penalty {
+  font-size: var(--text-lg);
+  color: var(--color-danger);
+}
+
+.timer__done {
+  color: var(--color-danger);
+  font-weight: var(--weight-bold);
+}
+
+@keyframes timer-shake {
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+
+/* ---- Progress ---- */
+
+.progress p {
+  margin-bottom: var(--space-2);
+}
+
+.progress progress {
+  width: 100%;
+  height: 0.75rem;
+  accent-color: var(--color-cyan);
+}
+
+.outcome {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+
+.outcome--escaped {
+  background: var(--color-cyan);
+  color: var(--color-on-accent);
+}
+
+.outcome--mafia {
+  background: var(--color-coral);
+  color: var(--color-on-accent);
+}
+
+/* ---- One challenge ---- */
+
+.challenge {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.challenge--solved {
+  border-color: var(--color-cyan);
+}
+
+.challenge--closed {
+  opacity: 0.85;
+}
+
+.challenge__meta {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-transform: capitalize;
+}
+
+.challenge__status {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.challenge__status--solved {
+  color: var(--color-cyan);
+}
+
+.challenge__status--closed {
+  color: var(--color-text-muted);
+}
+
+.challenge__background,
+.challenge__blocked {
+  color: var(--color-text-muted);
+}
+
+.challenge__prompt {
+  font-weight: var(--weight-medium);
+}
+
+.challenge__hint summary {
+  cursor: pointer;
+  color: var(--color-cyan);
+}
+
+.challenge__hint--hidden {
+  color: var(--color-danger);
+}
+
+.challenge__explanation {
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-cyan);
+  background: var(--color-surface-raised);
+}
+
+.challenge__explanation h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-base);
+}
+
+/* ---- Code with line numbers (blank lines count) ---- */
+
+.code-block {
+  margin: 0;
+  padding: var(--space-3) 0;
+  overflow-x: auto;
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.code-block code {
+  display: grid;
+}
+
+.code-line {
+  display: grid;
+  grid-template-columns: 3ch 1fr;
+  gap: var(--space-3);
+  padding: 0 var(--space-3);
+}
+
+.code-line__no {
+  color: var(--color-text-muted);
+  text-align: right;
+  user-select: none;
+}
+
+.code-line__text {
+  white-space: pre;
+}
+
+/* ---- Answer form ---- */
+
+.challenge__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  margin-bottom: var(--space-2);
+  font-weight: var(--weight-medium);
+}
+
+.choice {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.choice:has(input:checked) {
+  border-color: var(--color-cyan);
+  background: var(--color-surface-raised);
+}
+
+.choice__id {
+  font-family: var(--font-mono);
+  font-weight: var(--weight-bold);
+}
+
+.feedback {
+  margin: 0;
+  font-weight: var(--weight-medium);
+}
+
+.feedback--correct,
+.feedback--already {
+  color: var(--color-cyan);
+}
+
+.feedback--wrong,
+.feedback--error {
+  color: var(--color-danger);
+}
+
+/* ---- Added Dec 2: round complete, jump links, read-only options ---- */
+
+.round-complete {
+  margin: 0;
+  color: var(--color-cyan);
+  font-weight: var(--weight-bold);
+  max-width: 18rem;
+}
+
+.challenges__jump {
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+}
+
+.challenge {
+  scroll-margin-top: var(--space-4);
+}
+
+.choices--review {
+  list-style: none;
+}
+
+.choice--readonly {
+  cursor: default;
+}
+
+.choice--wrong {
+  opacity: 0.45;
+}
+
+.choice--correct {
+  border-color: var(--color-cyan);
+  border-width: 2px;
+  background: var(--color-surface-raised);
+}
+
+.choice__badge {
+  margin-left: auto;
+  color: var(--color-cyan);
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
+}
+
+.challenge__correct {
+  color: var(--color-cyan);
+}
+
+.choice--readonly {
+  flex-wrap: wrap;
+}
