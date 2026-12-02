@@ -16,7 +16,9 @@ from backend.app.challenges.router import create_challenge_router
 from backend.app.challenges.service import ChallengeService
 from backend.app.db.base import make_engine
 from backend.app.db.challenge_adapter import PostgresChallengeRepository
+from backend.app.db.results_adapter import PostgresMatchReader
 from backend.app.db.session_adapter import PostgresSessionRepository
+from backend.app.results import ResultsService, create_results_router
 from backend.app.sessions import SessionService, create_session_router
 
 # The Vite dev server (the frontend in Batch B).
@@ -27,7 +29,9 @@ def create_app(engine: Engine | None = None, *, challenge_service: ChallengeServ
     if engine is None:
         from backend.app.config import database_url  # reads .env only when really starting the app
         engine = make_engine(database_url())
-    sessions = SessionService(PostgresSessionRepository(engine))
+    session_repository = PostgresSessionRepository(engine)
+    sessions = SessionService(session_repository)
+    results = ResultsService(session_repository, PostgresMatchReader(engine))  # Michael's, unchanged
     challenges = challenge_service or ChallengeService(PostgresChallengeRepository(engine))
 
     app = FastAPI(title="CodeMafia redo (stand-in app)")
@@ -39,6 +43,7 @@ def create_app(engine: Engine | None = None, *, challenge_service: ChallengeServ
     )
     app.include_router(create_session_router(lambda: sessions))
     app.include_router(create_challenge_router(lambda: challenges))
+    app.include_router(create_results_router(lambda: results))
 
     @app.get("/health")
     def health():

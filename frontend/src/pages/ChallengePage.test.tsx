@@ -234,6 +234,28 @@ describe('ChallengePage', () => {
     expect(screen.queryByRole('timer')).not.toBeInTheDocument();
   });
 
+  it('says when nothing is left to answer but the timer is still running', async () => {
+    const board = makeBoard({
+      secondsRemaining: 40,
+      challenges: [
+        makeCard({ status: 'SOLVED', attemptsLeft: 0, triesLeft: 0 }),
+        makeChoiceCard({ status: 'CLOSED', attemptsLeft: 0, triesLeft: 0 }),
+      ],
+    });
+    renderChallenges(boardApi(board));
+    expect(await screen.findByText(/Nothing left to answer this round/)).toBeInTheDocument();
+    expect(screen.getByRole('timer')).toHaveTextContent('0:40');
+  });
+
+  it('a reload shows the same progress, because the board always comes from the server', async () => {
+    const api = boardApi(makeBoard({ solvedCount: 5 }));
+    const first = renderChallenges(api);
+    expect(await screen.findByText(/of 8 solved to escape/)).toHaveTextContent('5 of 8');
+    first.unmount();
+    renderChallenges(api);
+    expect(await screen.findByText(/of 8 solved to escape/)).toHaveTextContent('5 of 8');
+  });
+
   it('says there are two challenges and links to each', async () => {
     renderChallenges(boardApi(makeBoard()));
     expect(await screen.findByText(/This round: 2 challenges \(scroll down for all of them\)/)).toBeInTheDocument();

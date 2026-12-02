@@ -1,9 +1,25 @@
 import { ApiError, toApiError, toErrorCode } from './errors';
-import { MAX_PLAYERS } from './types';
-import type { ApiErrorBody, GameApi, JoinResult, Room, RoomStatus, StartResult } from './types';
+import { MAX_PLAYERS, PHASES, ROLES } from './types';
+import type {
+  AnswerResult,
+  ApiErrorBody,
+  ChallengeBoard,
+  ChallengeStatus,
+  ChallengeType,
+  GameApi,
+  GamePhase,
+  JoinResult,
+  Phase,
+  PrivateState,
+  Role,
+  Room,
+  RoomStatus,
+  StartResult,
+  Winner,
+} from './types';
 
 /*
- * Fetch client for Jiya's session contract (API.md, IMPLEMENTED COMPONENT routes).
+ * Fetch client for Jiya's session and caller-private state contracts (API.md).
  * Wire format is snake_case; everything returned to the UI is camelCase.
  * Tokens travel only in the Authorization header and are never logged.
  */
@@ -32,6 +48,59 @@ interface LobbyWire {
 interface StartedGameWire {
   room_code: string;
   phase: string;
+}
+
+interface ChallengeWire {
+  challenge_id: string;
+  type: ChallengeType;
+  prompt: string;
+  status: ChallengeStatus;
+  attempts_left: number;
+}
+
+interface ChallengeBoardWire {
+  room_code: string;
+  phase: GamePhase;
+  round: number;
+  solved_count: number;
+  escape_target: number;
+  total_challenges: number;
+  deadline: string | null;
+  seconds_remaining: number | null;
+  challenges: ChallengeWire[];
+  winner: Winner | null;
+}
+
+interface AnswerResultWire {
+  challenge_id: string;
+  correct: boolean;
+  solved_count: number;
+  escape_target: number;
+  attempts_left: number;
+  penalty_seconds: number;
+  deadline: string | null;
+  seconds_remaining: number | null;
+  phase: GamePhase;
+  winner: Winner | null;
+}
+
+interface PrivateStateWire {
+  room_code: string;
+  phase: Phase;
+  round: number;
+  my_player_id: string;
+  my_role: Role | null;
+}
+
+function toPrivateState(w: PrivateStateWire, code: string): PrivateState {
+  const waiting = w.phase === 'WAITING';
+  if (
+    w.room_code !== code || !PHASES.includes(w.phase) ||
+    typeof w.my_player_id !== 'string' || !w.my_player_id ||
+    !Number.isInteger(w.round) ||
+    (waiting ? w.my_role !== null || w.round !== 0 : !ROLES.includes(w.my_role as Role) || w.round < 1 || w.round > 5)
+  ) throw new ApiError('UNKNOWN');
+  return { roomCode: w.room_code, phase: w.phase, round: w.round, myPlayerId: w.my_player_id, myRole: w.my_role };
 }
 
 // ---- Mapping ----
@@ -73,6 +142,42 @@ function toStartResult(w: StartedGameWire): StartResult {
   return { roomCode: w.room_code, status: phaseToStatus(w.phase) };
 }
 
+function toChallengeBoard(w: ChallengeBoardWire): ChallengeBoard {
+  return {
+    roomCode: w.room_code,
+    phase: w.phase,
+    round: w.round,
+    solvedCount: w.solved_count,
+    escapeTarget: w.escape_target,
+    totalChallenges: w.total_challenges,
+    deadline: w.deadline,
+    secondsRemaining: w.seconds_remaining,
+    challenges: w.challenges.map((c) => ({
+      id: c.challenge_id,
+      type: c.type,
+      prompt: c.prompt,
+      status: c.status,
+      attemptsLeft: c.attempts_left,
+    })),
+    winner: w.winner,
+  };
+}
+
+function toAnswerResult(w: AnswerResultWire): AnswerResult {
+  return {
+    challengeId: w.challenge_id,
+    correct: w.correct,
+    solvedCount: w.solved_count,
+    escapeTarget: w.escape_target,
+    attemptsLeft: w.attempts_left,
+    penaltySeconds: w.penalty_seconds,
+    deadline: w.deadline,
+    secondsRemaining: w.seconds_remaining,
+    phase: w.phase,
+    winner: w.winner,
+  };
+}
+
 // ---- Client ----
 
 export function createHttpApi(baseUrl: string, fetchImpl: typeof fetch = fetch): GameApi {
@@ -110,19 +215,34 @@ export function createHttpApi(baseUrl: string, fetchImpl: typeof fetch = fetch):
     async createRoom(name) {
       return toJoinResult(await request<RegistrationWire>('', { method: 'POST', body: { display_name: name } }));
     },
-    async joinRoom(code, name) {
+    async joinRoom(code, name, token) {
       return toJoinResult(
-        await request<RegistrationWire>(`${seg(code)}/join`, { method: 'POST', body: { display_name: name } }),
+        await request<RegistrationWire>(`${seg(code)}/join`, { method: 'POST', body: { display_name: name }, token }),
       );
     },
     async getRoom(code, token) {
       return toRoom(await request<LobbyWire>(seg(code), { method: 'GET', token }));
+    },
+    async getPrivateState(code, token) {
+      return toPrivateState(await request<PrivateStateWire>(`${seg(code)}/state`, { method: 'GET', token }), code);
     },
     async leaveRoom() {
       // No leave endpoint in the backend yet; the caller clears this tab's seat locally.
     },
     async startGame(code, token) {
       return toStartResult(await request<StartedGameWire>(`${seg(code)}/start`, { method: 'POST', body: {}, token }));
+    },
+    async getChallenges(code, token) {
+      return toChallengeBoard(await request<ChallengeBoardWire>(`${seg(code)}/challenges`, { method: 'GET', token }));
+    },
+    async submitAnswer(code, token, challengeId, answer) {
+      return toAnswerResult(
+        await request<AnswerResultWire>(`${seg(code)}/answers`, {
+          method: 'POST',
+          body: { challenge_id: challengeId, answer },
+          token,
+        }),
+      );
     },
   };
 }

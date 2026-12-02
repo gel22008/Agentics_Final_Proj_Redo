@@ -111,7 +111,9 @@ export function ChallengeCardView({ card, board, secondsLeft, roomCode, token, o
     >
       <header className="challenge__header">
         <p className="challenge__meta">
-          <span className="tag">{card.type === 'CODING' ? 'Coding' : 'Escape puzzle'}</span>
+          <span className={`tag tag--${card.type === 'CODING' ? 'coding' : 'escape'}`}>
+            {card.type === 'CODING' ? 'Coding' : 'Escape puzzle'}
+          </span>
           <span className="challenge__category">{card.category.replace(/_/g, ' ').toLowerCase()}</span>
         </p>
         <h2 id={`${inputId}-title`}>{card.title}</h2>

@@ -154,6 +154,12 @@ class PostgresSessionTransaction:
                          .where(ROLES.c.session_id == _uuid(session_id))).all()
         return {str(r.player_id): Role(r.role) for r in rows}
 
+    def get_player_role(self, session_id: str, player_id: str) -> Role | None:
+        """Week 3: Jiya's Week 2 contract (private role reveal) reads ONE player's role."""
+        role = self._run(select(ROLES.c.role).where(ROLES.c.session_id == _uuid(session_id),
+                                                    ROLES.c.player_id == _uuid(player_id))).scalar_one_or_none()
+        return Role(role) if role is not None else None
+
     def start_game(self, session_id: str, assignments: Mapping[str, Role]) -> None:
         sid = _uuid(session_id)
         if len(assignments) != len(Role) or {Role(r) for r in assignments.values()} != set(Role):

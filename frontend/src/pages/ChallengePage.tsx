@@ -61,6 +61,11 @@ export function ChallengePage() {
   const running = board.phase === 'CHALLENGE';
   // Both of this round's challenges solved: the server ended the round early.
   const roundComplete = running && board.challenges.length > 0 && board.challenges.every((c) => c.status === 'SOLVED');
+  // Nothing left to answer (e.g. one solved, the other out of tries): the round still runs to the
+  // end of the timer (team rule), so just say so instead of leaving players wondering.
+  const nothingLeft =
+    running && !roundComplete && left > 0 && board.challenges.length > 0 &&
+    board.challenges.every((c) => c.status !== 'OPEN');
   const timerClass = ['timer', running && left > 0 && left < 15 ? 'timer--danger' : '', flash ? 'timer--penalty' : '']
     .filter(Boolean)
     .join(' ');
@@ -108,6 +113,12 @@ export function ChallengePage() {
           )}
         </div>
       </header>
+
+      {nothingLeft && (
+        <p className="challenges__waiting" role="status">
+          Nothing left to answer this round. Waiting for the timer to finish…
+        </p>
+      )}
 
       <section className="progress" aria-label="Escape progress">
         <p aria-live="polite">

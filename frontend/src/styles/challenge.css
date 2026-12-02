@@ -307,3 +307,21 @@
 .choice--readonly {
   flex-wrap: wrap;
 }
+
+/* ---- Dec 2: visible type labels (the shared .tag has dark text and no background) ---- */
+
+.tag--coding {
+  background: var(--color-cyan);
+  text-transform: none;
+}
+
+.tag--escape {
+  background: var(--color-text);
+  text-transform: none;
+}
+
+/* Keep the letter and its text on one line in the read-only options. */
+.choice--readonly .choice__text {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
