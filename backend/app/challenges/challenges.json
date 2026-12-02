@@ -1,0 +1,313 @@
+{
+  "schema_version": 1,
+  "challenges": [
+    {
+      "label": "C1",
+      "kind": "CODING",
+      "category": "DEBUGGING",
+      "round_number": 1,
+      "title": "The 80/20 Split That Isn't",
+      "prompt": "The team wants 80% of the 250 students for training and 20% for testing, but the output is: train: (50, 7). Which line has the bug? Enter the line number.",
+      "code": "from sklearn.model_selection import train_test_split\n\nX = df[feature_cols]          # 250 students, 7 features\ny = df[\"exam_score\"]\n\nX_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.80, random_state=42)\nprint(\"train:\", X_train.shape)",
+      "answer_type": "NUMBER",
+      "accepted_answers": [
+        "6"
+      ],
+      "hint": "test_size describes the test set, not the training set.",
+      "explanation": "Line 6 sets test_size=0.80, which sends 80% of the rows (200) to the TEST set and leaves only 50 for training. It should be test_size=0.20, which would print train: (200, 7). Line numbers count every line, including blank ones.",
+      "difficulty": "EASY",
+      "est_solve_seconds": 90
+    },
+    {
+      "label": "E2",
+      "kind": "ESCAPE",
+      "category": "RIDDLE",
+      "round_number": 1,
+      "title": "Filling the Holes",
+      "prompt": "Your data has empty cells. I fill each one with the middle value of its column. What am I?",
+      "answer_type": "CHOICE",
+      "options": [
+        {
+          "id": "A",
+          "text": "StandardScaler"
+        },
+        {
+          "id": "B",
+          "text": "SimpleImputer"
+        },
+        {
+          "id": "C",
+          "text": "OneHotEncoder"
+        },
+        {
+          "id": "D",
+          "text": "ColumnTransformer"
+        }
+      ],
+      "accepted_answers": [
+        "B"
+      ],
+      "hint": "To \"impute\" means to fill in a missing value.",
+      "explanation": "SimpleImputer(strategy=\"median\") replaces missing values with the column's median (the middle value). StandardScaler rescales numbers, OneHotEncoder turns categories into 0/1 columns, and ColumnTransformer sends each column to the right tool.",
+      "difficulty": "EASY",
+      "est_solve_seconds": 45
+    },
+    {
+      "label": "C3",
+      "kind": "CODING",
+      "category": "PREDICT_OUTPUT",
+      "round_number": 2,
+      "title": "Predict the Shapes",
+      "prompt": "What does line 7 print?",
+      "code": "from sklearn.model_selection import train_test_split\n\nX = df[feature_cols]          # 250 students, 7 features\ny = df[\"exam_score\"]\n\nX_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.20, random_state=42)\nprint(X_train.shape, X_test.shape)",
+      "answer_type": "CHOICE",
+      "options": [
+        {
+          "id": "A",
+          "text": "(50, 7) (200, 7)"
+        },
+        {
+          "id": "B",
+          "text": "(200, 8) (50, 8)"
+        },
+        {
+          "id": "C",
+          "text": "(200, 7) (50, 7)"
+        },
+        {
+          "id": "D",
+          "text": "(200,) (50,)"
+        }
+      ],
+      "accepted_answers": [
+        "C"
+      ],
+      "hint": "test_size=0.20 means 20% of the rows go to the test set.",
+      "explanation": "20% of 250 is 50 test rows, which leaves 200 training rows. X keeps its 7 feature columns. exam_score is in y, not X, so it is not 8 columns. (200,) would be the shape of y_train, not X_train.",
+      "difficulty": "EASY",
+      "est_solve_seconds": 60
+    },
+    {
+      "label": "E3",
+      "kind": "ESCAPE",
+      "category": "RIDDLE",
+      "round_number": 2,
+      "title": "Labels, Not Amounts",
+      "prompt": "My values are labels, not amounts: None, Some, Strong. You can't average me, so OneHotEncoder turns me into 0s and 1s. What am I?",
+      "answer_type": "CHOICE",
+      "options": [
+        {
+          "id": "A",
+          "text": "A numeric variable"
+        },
+        {
+          "id": "B",
+          "text": "The target variable"
+        },
+        {
+          "id": "C",
+          "text": "A missing value"
+        },
+        {
+          "id": "D",
+          "text": "A categorical variable"
+        }
+      ],
+      "accepted_answers": [
+        "D"
+      ],
+      "hint": "Ask yourself: can you do math on these values?",
+      "explanation": "Categorical variables hold categories (like prior_programming_experience), not measurements. Models need numbers, so OneHotEncoder makes one 0/1 column per category.",
+      "difficulty": "EASY",
+      "est_solve_seconds": 45
+    },
+    {
+      "label": "C8",
+      "kind": "CODING",
+      "category": "DATA_STRUCTURE",
+      "round_number": 3,
+      "title": "Top of the Stack",
+      "prompt": "What number does line 9 print? Enter the number.",
+      "code": "stack = []\nstack.append(3)\nstack.append(7)\nstack.pop()\nstack.append(2)\nstack.append(9)\nstack.pop()\nstack.pop()\nprint(stack[-1])",
+      "answer_type": "NUMBER",
+      "accepted_answers": [
+        "3"
+      ],
+      "hint": "pop() removes whatever was added most recently (last in, first out).",
+      "explanation": "The stack goes [3] -> [3, 7] -> [3] -> [3, 2] -> [3, 2, 9] -> [3, 2] -> [3]. stack[-1] is the item on top, which is 3.",
+      "difficulty": "EASY",
+      "est_solve_seconds": 90
+    },
+    {
+      "label": "E6",
+      "kind": "ESCAPE",
+      "category": "CIPHER",
+      "round_number": 3,
+      "title": "The Vault Terminal",
+      "prompt": "The vault screen shows WDUJHW. A sticky note says: \"Shift each letter BACK in the alphabet by the number of letters in the error metric you can explain directly in exam points.\" What is the hidden word?",
+      "answer_type": "CHOICE",
+      "options": [
+        {
+          "id": "A",
+          "text": "TICKET"
+        },
+        {
+          "id": "B",
+          "text": "TARGET"
+        },
+        {
+          "id": "C",
+          "text": "THREAT"
+        },
+        {
+          "id": "D",
+          "text": "TABLET"
+        }
+      ],
+      "accepted_answers": [
+        "B"
+      ],
+      "hint": "That metric's name has three letters.",
+      "explanation": "MAE (mean absolute error) is measured in exam points and has 3 letters, so shift back by 3: W->T, D->A, U->R, J->G, H->E, W->T = TARGET. The target is the value a model predicts.",
+      "difficulty": "MEDIUM",
+      "est_solve_seconds": 120
+    },
+    {
+      "label": "C10",
+      "kind": "CODING",
+      "category": "LOGIC",
+      "round_number": 4,
+      "title": "Reading a Correlation",
+      "prompt": "In HW3, the correlation between study_hours_per_week and exam_score was 0.516. Which statement is best supported?",
+      "answer_type": "CHOICE",
+      "options": [
+        {
+          "id": "A",
+          "text": "A moderate positive relationship: students who study more tend to score higher"
+        },
+        {
+          "id": "B",
+          "text": "A strong negative relationship"
+        },
+        {
+          "id": "C",
+          "text": "Studying more causes exam scores to rise by 51.6%"
+        },
+        {
+          "id": "D",
+          "text": "No relationship, because 0.516 is less than 1"
+        }
+      ],
+      "accepted_answers": [
+        "A"
+      ],
+      "hint": "Correlation runs from -1 to 1. The sign gives the direction and the size gives the strength.",
+      "explanation": "A positive value around 0.5 means a moderate positive relationship. Correlation is not a percentage, and it does not prove that one thing causes the other.",
+      "difficulty": "EASY",
+      "est_solve_seconds": 60
+    },
+    {
+      "label": "E7",
+      "kind": "ESCAPE",
+      "category": "SEQUENCE",
+      "round_number": 4,
+      "title": "Rebuild the Workflow",
+      "prompt": "Put these cards in the right order. L: Load the dataset. S: Split into train/test. P: Preprocess (impute, scale, encode), learning only from the training data. F: Fit the model. E: Evaluate with MAE/RMSE/R2.",
+      "answer_type": "CHOICE",
+      "options": [
+        {
+          "id": "A",
+          "text": "L -> P -> S -> F -> E"
+        },
+        {
+          "id": "B",
+          "text": "L -> S -> F -> P -> E"
+        },
+        {
+          "id": "C",
+          "text": "S -> L -> P -> F -> E"
+        },
+        {
+          "id": "D",
+          "text": "L -> S -> P -> F -> E"
+        }
+      ],
+      "accepted_answers": [
+        "D"
+      ],
+      "hint": "Preprocessing should only learn from the training data.",
+      "explanation": "You can't split data you haven't loaded, and the model needs preprocessed data before it can be fit. Option A is the trap: preprocessing before the split lets information from the test set leak into training.",
+      "difficulty": "MEDIUM",
+      "est_solve_seconds": 90
+    },
+    {
+      "label": "C5",
+      "kind": "CODING",
+      "category": "HYPOTHESIS",
+      "round_number": 5,
+      "title": "Remove a Feature",
+      "background": "A Linear Regression model predicts exam_score from 7 features. The numeric features were standardized, so their coefficients can be compared. Coefficients: study_hours_per_week 5.920, practice_problems_per_week 3.104, attendance_rate 1.958, sleep_hours_per_night 1.120, commute_minutes 0.361 (the smallest). Current test results: MAE 5.81, R2 0.190. Correlations: commute_minutes vs exam_score is 0.066 (almost no relationship). commute_minutes vs every other numeric feature is between -0.083 and 0.089, so it is not a near-copy (\"twin\") of any other feature.",
+      "prompt": "You are about to retrain the model WITHOUT commute_minutes. Pick the best hypothesis: \"I expect R2 to ___ because ___.\"",
+      "answer_type": "CHOICE",
+      "options": [
+        {
+          "id": "A",
+          "text": "Drop a lot, because removing any feature makes the model much worse"
+        },
+        {
+          "id": "B",
+          "text": "Rise a lot, because fewer features always means a better model"
+        },
+        {
+          "id": "C",
+          "text": "Stay almost the same, because commute_minutes has the smallest effect and doesn't overlap with the other features"
+        },
+        {
+          "id": "D",
+          "text": "Drop to 0, because the model can't run with a missing column"
+        }
+      ],
+      "accepted_answers": [
+        "C"
+      ],
+      "hint": "Compare commute_minutes' coefficient with the others.",
+      "explanation": "commute_minutes was barely related to exam_score (r = 0.066) and didn't overlap with any other feature (all |r| < 0.09), so it added almost no information. Removing it barely changed the model: R2 went from 0.19004 to 0.18959 and MAE from 5.809 to 5.800.",
+      "difficulty": "MEDIUM",
+      "est_solve_seconds": 120
+    },
+    {
+      "label": "E10",
+      "kind": "ESCAPE",
+      "category": "LOGIC_GRID",
+      "round_number": 5,
+      "title": "Who Changed random_state?",
+      "prompt": "Someone changed random_state in split.py and now nobody's results match. Ada, Bash, Cy and Dot each edited exactly one different file: data.csv, model.py, split.py, plot.py. Clue 1: Ada only edited data; she never touched a .py file. Clue 2: Dot was in charge of the charts. Clue 3: Bash did not touch split.py. Who changed random_state?",
+      "answer_type": "CHOICE",
+      "options": [
+        {
+          "id": "A",
+          "text": "Ada"
+        },
+        {
+          "id": "B",
+          "text": "Bash"
+        },
+        {
+          "id": "C",
+          "text": "Cy"
+        },
+        {
+          "id": "D",
+          "text": "Dot"
+        }
+      ],
+      "accepted_answers": [
+        "C"
+      ],
+      "hint": "Start with the people the clues place directly.",
+      "explanation": "Clue 1: Ada has data.csv (the only non-.py file). Clue 2: Dot has plot.py. That leaves model.py and split.py for Bash and Cy, and Clue 3 gives Bash model.py. So Cy edited split.py and changed random_state.",
+      "difficulty": "MEDIUM",
+      "est_solve_seconds": 90
+    }
+  ]
+}
