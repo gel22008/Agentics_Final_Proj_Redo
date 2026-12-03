@@ -1,4 +1,8 @@
-"""The 7 tables, written as SQLAlchemy models (Python classes that match the tables).
+"""The tables, written as SQLAlchemy models (Python classes that match the tables).
+
+Migration 0001 = the original 7 tables. Migration 0002 (Week 3/4) adds what Jiya's round
+engine needs: sessions.state_version, players.last_seen_at, and the tables sabotage_actions,
+round_outcomes and final_scores (marked "0002" below).
 
 The real tables are created by the Alembic migration in backend/migrations/versions/.
 These classes must describe the SAME tables; tests/test_models_match_migration.py checks that.
@@ -26,7 +30,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.app.db.base import Base
 from backend.app.db.enums import (
-    ANSWER_TYPES, CHALLENGE_KINDS, DIFFICULTIES, PHASES, ROLES, WIN_REASONS, WINNERS, sql_in,
+    ANSWER_TYPES, CHALLENGE_KINDS, DIFFICULTIES, PHASES, ROLES, SABOTAGE_ACTIONS, WIN_REASONS, WINNERS,
+    sql_in,
 )
 
 
@@ -56,8 +61,12 @@ class GameSession(Base):
     # Set when the host starts the game (Jiya: creation/start/completion times).
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 0002: goes up by 1 on every change, so a tab can tell an old snapshot from a new one.
+    # (One timer column on purpose: during CHALLENGE, phase_deadline IS the shared challenge timer.)
+    state_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
 
     __table_args__ = (
+        CheckConstraint("state_version >= 0", name="state_version_not_negative"),
         CheckConstraint("room_code ~ '^[A-Z0-9]{6}$'", name="room_code_format"),
         CheckConstraint(sql_in("phase", PHASES), name="phase_valid"),
         CheckConstraint("current_round BETWEEN 0 AND 5", name="round_range"),
@@ -79,6 +88,9 @@ class Player(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     eliminated_in_round: Mapped[int | None] = mapped_column(SmallInteger)
     joined_at: Mapped[datetime] = timestamp_column()
+    # 0002: the last time this player's tab checked in. Jiya's game screen shows a player as
+    # "disconnected" when this is more than ~10 seconds old.
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         # Lets other tables point at "this player IN this room" (see role_assignments/attempts/votes).
@@ -261,4 +273,72 @@ class MatchResult(Base):
     )
 
 
-ALL_TABLES = ("sessions", "players", "role_assignments", "challenges", "attempts", "votes", "results")
+class SabotageActionRow(Base):
+    """0002: one Mafia sabotage per round at most (Michael's rules: 3 per game, 1 per round)."""
+
+    __tablename__ = "sabotage_actions"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="CASCADE"), nullable=False)
+    round_number: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    action: Mapped[str] = mapped_column(String(20), nullable=False)
+    actor_player_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    created_at: Mapped[datetime] = timestamp_column()
+
+    __table_args__ = (
+        UniqueConstraint("session_id", "round_number"),  # max 1 per round
+        ForeignKeyConstraint(["session_id", "actor_player_id"], ["players.session_id", "players.id"],
+                             ondelete="CASCADE"),
+        CheckConstraint("round_number BETWEEN 1 AND 5", name="round_range"),
+        CheckConstraint(sql_in("action", SABOTAGE_ACTIONS), name="action_valid"),
+    )
+
+
+class RoundOutcome(Base):
+    """0002: how each round's vote ended (Jiya's engine writes one row per round)."""
+
+    __tablename__ = "round_outcomes"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="CASCADE"), nullable=False)
+    round_number: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    votes_cast: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    eliminated_player_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    resolved_at: Mapped[datetime] = timestamp_column()
+
+    __table_args__ = (
+        UniqueConstraint("session_id", "round_number"),
+        ForeignKeyConstraint(["session_id", "eliminated_player_id"], ["players.session_id", "players.id"],
+                             ondelete="CASCADE"),
+        CheckConstraint("round_number BETWEEN 1 AND 5", name="round_range"),
+        CheckConstraint("votes_cast BETWEEN 0 AND 4", name="votes_range"),
+        CheckConstraint("eliminated_player_id IS NULL OR round_number >= 3", name="elimination_from_round_3"),
+    )
+
+
+class FinalScore(Base):
+    """0002: each player's final score for a finished game (Michael's results show these).
+
+    Rule (same as the team's): winning side +100, plus 10 per challenge that player solved
+    (the counted solve). Calculated in Python in backend/app/db/scores.py.
+    """
+
+    __tablename__ = "final_scores"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    result_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("results.id", ondelete="CASCADE"), nullable=False)
+    # No link to players: results (and their scores) outlive the room, like players_snapshot.
+    player_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    score: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("result_id", "player_id"),
+        CheckConstraint("score >= 0", name="score_not_negative"),
+    )
+
+
+ALL_TABLES = ("sessions", "players", "role_assignments", "challenges", "attempts", "votes", "results",
+              "sabotage_actions", "round_outcomes", "final_scores")

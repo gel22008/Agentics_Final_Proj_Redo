@@ -1,4 +1,4 @@
-# CodeMafia Database (Week 1)
+# CodeMafia Database (Week 1, + migration 0002 in Week 3/4)
 
 Owner: Gabriella Luciani. PostgreSQL + SQLAlchemy + Alembic, as agreed with the team.
 
@@ -220,16 +220,30 @@ with this adapter is planned for **Week 3 (integration)**.
 - Frontend names allow 2–16 characters but Jiya's server allows 1–40; the database
   accepts the server's range. Worth agreeing on one rule as a team.
 
-## 7. Planned next migration (not done yet)
+## 7. Migration 0002: round engine support (Week 3/4)
 
-`0002_sabotage_actions`: a table for each sabotage used (room, round, action, time), with
-"one per round" as a rule. Kept separate because sabotage is Michael's section and its
-fields aren't confirmed. Adding it later needs **no changes** to the 7 tables above.
-Round history will then be complete:
-- **votes:** `votes`
-- **eliminations:** `players.eliminated_in_round`
-- **challenges and penalties:** `attempts`
-- **sabotage:** the new table
+Jiya's round engine (copied **unchanged** from the team's `main`) needs a few more things.
+The team added them in its raw-SQL migrations `003_round_engine` and `004_final_scores`;
+the database is Gabriella's task (tracker CM-11-GA-1), so the redo adds the same things in
+Alembic `0002_round_engine`:
+
+| Added | What it's for |
+|---|---|
+| `sessions.state_version` | Goes up by 1 on every change, so a tab can ignore an older snapshot |
+| `players.last_seen_at` | Last time a player's tab checked in; the game screen shows "disconnected" after ~10 s |
+| `sabotage_actions` | One Mafia sabotage per round at most (HIDE_CLUE / REDUCE_TIME) |
+| `round_outcomes` | How each round's vote ended (votes cast, who was eliminated) |
+| `final_scores` | Each player's score for a finished game |
+
+**Already there from 0001:** `phase_started_at`, `phase_deadline`, `players.eliminated_in_round`.
+
+**One timer column (Gabriella's decision):** during CHALLENGE, `sessions.phase_deadline` is the shared challenge timer. The team keeps a separate `challenge_timers` table (from Gabriella's original Week 2).
+
+**Scores:** winning side +100 each, plus 10 per challenge the player solved (counted solve). This is the same rule as the team, but calculated in Python (`backend/app/db/scores.py`) instead of a database trigger. Both ways a game can end (escape, vote) call that one helper.
+
+The engine's storage is `backend/app/db/game_adapter.py`. `backend/app/game/postgres.py` is only a bridge, so that Jiya's unchanged `service.py` can import it.
+
+Update an existing dev database with: `alembic upgrade head`.
 
 ---
 

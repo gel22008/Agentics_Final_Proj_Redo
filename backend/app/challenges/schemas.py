@@ -20,6 +20,8 @@ class AnswerInput(BaseModel):
     # Our challenge IDs are UUIDs (36 characters). The team's limit was 20 (their IDs were "CM01").
     challenge_id: str = Field(min_length=1, max_length=36)
     answer: str = Field(min_length=1, max_length=500)
+    # Week 3/4 (team rule): the round the tab is answering in; an older round gets 409 STALE_STATE.
+    round: int | None = Field(default=None, ge=1, le=5)
 
 
 class OptionOut(BaseModel):

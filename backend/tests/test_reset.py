@@ -8,9 +8,11 @@ downgrade and upgrade, twice, and checks we end up exactly where we started.
 from alembic import command
 from sqlalchemy import inspect
 
+from backend.app.db.models import ALL_TABLES
 from backend.app.db.seed import seed_challenges
 
-SEVEN = {"sessions", "players", "role_assignments", "challenges", "attempts", "votes", "results"}
+# Week 1: the 7 tables of migration 0001. Week 3/4: + 3 tables from 0002 (round engine).
+ALL = set(ALL_TABLES)
 
 
 def _tables(engine):
@@ -24,13 +26,13 @@ def _challenge_ids(engine):
 
 def test_reset_and_rebuild_twice(engine, alembic_cfg):
     ids_before = _challenge_ids(engine)
-    assert _tables(engine) == SEVEN
+    assert _tables(engine) == ALL
 
     for _ in range(2):
-        command.downgrade(alembic_cfg, "base")   # remove all 7 tables
+        command.downgrade(alembic_cfg, "base")   # remove every table
         assert _tables(engine) == set()
-        command.upgrade(alembic_cfg, "head")     # build them again
-        assert _tables(engine) == SEVEN
+        command.upgrade(alembic_cfg, "head")     # build them again (0001, then 0002)
+        assert _tables(engine) == ALL
         with engine.begin() as c:
             seed_challenges(c)
 

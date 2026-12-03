@@ -1,7 +1,7 @@
 """Production persistence contract. No storage implementation or schema lives here.
 
 An adapter must implement these semantics across processes, not merely satisfy
-the type signatures. See docs/SESSION_INTEGRATION.md for PostgreSQL requirements.
+the type signatures. See DATABASE.md for PostgreSQL requirements.
 """
 
 from collections.abc import Mapping, Sequence

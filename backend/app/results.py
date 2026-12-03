@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel
@@ -26,7 +26,7 @@ from backend.app.sessions.service import (
 class PlayerResult(BaseModel):
     player_id: str
     role: Role
-    score: Literal[0] = 0
+    score: int
 
 
 class ResultsResponse(BaseModel):
@@ -71,21 +71,20 @@ class ResultsService:
                     )
                 players = transaction.list_players(room.session_id)
                 roles = transaction.get_roles(room.session_id)
+                # Retain the shared room lock while reading the finalized record
+                # so administrative cleanup cannot remove it mid-response.
+                stored = self.match_repository.read_result(room.session_id)
         except RepositoryError:
             raise SessionError(
                 500, "PERSISTENCE_ERROR", "Unable to retrieve match results."
             ) from None
 
-        try:
-            stored = self.match_repository.read_result(room.session_id)
-        except RepositoryError:
-            raise SessionError(
-                500, "PERSISTENCE_ERROR", "Unable to retrieve match results."
-            ) from None
+        player_ids = {player.player_id for player in players}
         if (
             stored is None
             or len(players) != CAPACITY
-            or set(roles) != {player.player_id for player in players}
+            or set(roles) != player_ids
+            or set(stored.scores) != player_ids
         ):
             raise SessionError(
                 500, "PERSISTENCE_ERROR", "Unable to retrieve match results."
@@ -98,7 +97,11 @@ class ResultsService:
             final_round=stored.rounds_played,
             completed_at=stored.completed_at,
             players=[
-                PlayerResult(player_id=player.player_id, role=roles[player.player_id])
+                PlayerResult(
+                    player_id=player.player_id,
+                    role=roles[player.player_id],
+                    score=stored.scores[player.player_id],
+                )
                 for player in players
             ],
         )

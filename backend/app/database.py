@@ -22,7 +22,8 @@ class Database:
             row_factory=dict_row,
             connect_timeout=5,
             application_name="CodeMafia",
-            options=f"-csearch_path={self.schema}",
+            # UTC sessions: timestamps never depend on the server's local zone.
+            options=f"-csearch_path={self.schema} -ctimezone=UTC",
         )
         connection.isolation_level = psycopg.IsolationLevel.READ_COMMITTED
         return connection

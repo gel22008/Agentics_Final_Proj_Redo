@@ -133,6 +133,14 @@ class ChallengeTransaction(Protocol):
 
     def get_winner(self, session_id: str) -> str | None: ...
 
+    def bump_version(self, session_id: str) -> None:
+        """Week 3/4: the room's state version goes up on every saved answer (engine contract)."""
+        ...
+
+    def clue_hidden_until(self, session_id: str, round_number: int) -> datetime | None:
+        """Week 3/4: end of this round's HIDE_CLUE window during CHALLENGE, or None."""
+        ...
+
     def record_escape(self, result: EscapeResult) -> None:
         """Save the NON_MAFIA / ESCAPED result and move the room to GAME_OVER."""
         ...

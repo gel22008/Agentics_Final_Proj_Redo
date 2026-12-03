@@ -6,7 +6,8 @@ completed_at...), so in the redo we hand his service this small reader instead. 
 own StoredMatchResult type, so his code can't tell the difference.
 
 Column mapping (our table -> his fields):
-    win_reason -> reason, challenges_solved -> solved_count, ended_at -> completed_at
+    win_reason -> reason, challenges_solved -> solved_count, ended_at -> completed_at,
+    final_scores rows -> scores
 """
 
 import uuid
@@ -17,6 +18,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.app.db.models import MatchResult
+from backend.app.db.scores import read_scores
 from backend.app.matches import StoredMatchResult, Winner, WinReason
 from backend.app.sessions.repository import RepositoryError
 
@@ -35,6 +37,7 @@ class PostgresMatchReader:
         try:
             with self._engine.connect() as conn:
                 row = conn.execute(select(RESULTS).where(RESULTS.c.session_id == sid)).mappings().first()
+                scores = read_scores(conn, row["id"]) if row is not None else {}
         except SQLAlchemyError as exc:
             raise RepositoryError("Database operation failed.") from exc
         if row is None:
@@ -49,4 +52,5 @@ class PostgresMatchReader:
             solved_count=row["challenges_solved"],
             rounds_played=row["rounds_played"],
             completed_at=ended.astimezone(timezone.utc),
+            scores=scores,  # Week 3/4: Michael's results now show each player's final score
         )

@@ -2,9 +2,12 @@
 
 import os
 
-# How long the CHALLENGE phase lasts. The team's value is 120 s (PR #23).
-# It's a setting so it can change for demos/playtests without editing code.
-CHALLENGE_SECONDS = int(os.environ.get("CODEMAFIA_CHALLENGE_SECONDS", "120"))
+from backend.app.game.rules import PhaseTimings
+
+# How long the CHALLENGE phase lasts. Week 3/4: read from the TEAM's setting
+# CODEMAFIA_PHASE_SECONDS="sabotage,challenge,discussion,voting,results" (default 15,120,60,30,10),
+# the same one Jiya's round engine uses, so the dev command and the engine always agree.
+CHALLENGE_SECONDS = PhaseTimings.parse(os.environ.get("CODEMAFIA_PHASE_SECONDS")).challenge
 
 # A wrong answer takes this much time off the round's shared deadline
 # (never earlier than "now").

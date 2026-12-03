@@ -35,6 +35,13 @@ from backend.app.sessions.repository import Phase, Player, RepositoryError, Stat
 from backend.app.sessions.service import SessionError, bearer_hash, validate_code
 
 
+# Same wording as the team's challenge service (shown while HIDE_CLUE is active).
+HIDDEN_CLUE_PROMPT = (
+    "This clue is hidden by a sabotage. It will be revealed shortly — "
+    "work on the coding challenge meanwhile."
+)
+
+
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -123,16 +130,21 @@ class ChallengeService:
         return _State(solved, status, tries_left, my_tries, attempts_left)
 
     @staticmethod
-    def _card(challenge: ChallengeRecord, state: _State) -> BoardChallenge:
+    def _card(challenge: ChallengeRecord, state: _State, clue_hidden: bool = False) -> BoardChallenge:
         # Only public.py decides what players see (allow-list). The explanation is added
         # only once the challenge can't be answered anymore.
         data = challenge.as_dict()
-        view = public_view(data) if state.status == "OPEN" else review_view(data)
+        # HIDE_CLUE sabotage (team rule, Michael/Jiya): the ESCAPE puzzle's clue is hidden for the
+        # first 30 s of the challenge phase. On our richer cards the "clue" is the prompt,
+        # background and hint; the answer options stay so the card keeps its shape.
+        hide = clue_hidden and challenge.kind == "ESCAPE" and state.status == "OPEN"
+        view = public_view(data, hint_hidden=hide) if state.status == "OPEN" else review_view(data)
         return BoardChallenge(
-            challenge_id=view["id"], type=view["kind"], prompt=view["prompt"], status=state.status,
+            challenge_id=view["id"], type=view["kind"],
+            prompt=HIDDEN_CLUE_PROMPT if hide else view["prompt"], status=state.status,
             attempts_left=state.attempts_left, tries_left=state.tries_left, you_tried=state.my_tries > 0,
             label=view["label"], title=view["title"], category=view["category"],
-            background=view["background"], code=view["code"], answer_type=view["answer_type"],
+            background=None if hide else view["background"], code=view["code"], answer_type=view["answer_type"],
             options=view["options"], hint=view["hint"], hint_hidden=view["hint_hidden"],
             explanation=view.get("explanation"),
             # The key is only revealed once nobody can answer anymore (like the explanation).
@@ -148,8 +160,13 @@ class ChallengeService:
             player, room = self._enter(tx, code, digest, lock="shared")
             now = self.clock()
             attempts = tx.list_attempts(room.session_id)
+            hidden_until = (tx.clue_hidden_until(room.session_id, room.round)
+                            if room.phase == Phase.CHALLENGE else None)
+            if hidden_until is not None and hidden_until <= now:
+                hidden_until = None
             cards = [
-                self._card(ch, self._state(ch, attempts, room, room.phase_deadline, player, now))
+                self._card(ch, self._state(ch, attempts, room, room.phase_deadline, player, now),
+                           clue_hidden=hidden_until is not None)
                 for ch in self._visible_challenges(tx, room)
             ]
             response = Board(
@@ -159,20 +176,24 @@ class ChallengeService:
                 deadline=_utc(room.phase_deadline),
                 seconds_remaining=_seconds_left(room, room.phase_deadline, now),
                 winner=tx.get_winner(room.session_id),
-                clue_hidden_until=None,  # D9: comes with sabotage (Week 3)
+                clue_hidden_until=_utc(hidden_until),  # set while HIDE_CLUE hides the escape clue
                 challenges=cards,
             )
         return response
 
     # ---------- POST /answers ----------
 
-    def answer(self, code: str, authorization: str | None, challenge_id: str, raw_answer: str) -> AnswerResult:
+    def answer(self, code: str, authorization: str | None, challenge_id: str, raw_answer: str,
+               expected_round: int | None = None) -> AnswerResult:
         digest = bearer_hash(authorization)
         validate_code(code)
         with self._transaction() as tx:
             # 1. who + which room (room locked EXCLUSIVELY until this transaction ends)
             player, room = self._enter(tx, code, digest, lock="exclusive")
             now = self.clock()
+            # Team rule (Jiya's engine): a tab still showing an older round can't answer the new one.
+            if expected_round is not None and expected_round != room.round:
+                raise SessionError(409, "STALE_STATE", "The game has moved on. Refresh to see the current round.")
             if not player.is_active:
                 raise SessionError(403, "PLAYER_ELIMINATED", "Eliminated players can't answer.")
             # 2. is the challenge phase running?
@@ -203,6 +224,7 @@ class ChallengeService:
                     submitted_answer=raw_answer.strip(), is_correct=correct,
                     counts_toward_progress=counts, penalty_seconds=penalty, seconds_into_phase=elapsed,
                 ))
+                tx.bump_version(room.session_id)  # every saved answer changes the shared state
 
             # 5. already solved by someone: a correct answer gets a positive reply but NEVER counts
             if state.solved:

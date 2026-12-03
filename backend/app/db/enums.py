@@ -17,6 +17,9 @@ WINNERS = ("NON_MAFIA", "MAFIA")
 # MAFIA_PARITY = only one non-Mafia player left.
 WIN_REASONS = ("ESCAPED", "MAFIA_ELIMINATED", "ROUND_LIMIT", "MAFIA_PARITY")
 
+# Week 3/4 (migration 0002): the two sabotage actions, names from Michael's sabotage.py.
+SABOTAGE_ACTIONS = ("HIDE_CLUE", "REDUCE_TIME")
+
 MAX_ROUNDS = 5
 FIRST_ELIMINATION_ROUND = 3
 TOTAL_CHALLENGES = 10

@@ -29,6 +29,6 @@ def create_challenge_router(service_dependency: Callable[..., ChallengeService])
         service: Annotated[ChallengeService, Depends(service_dependency)],
         authorization: Annotated[str | None, Header()] = None,
     ):
-        return service.answer(code, authorization, body.challenge_id, body.answer)
+        return service.answer(code, authorization, body.challenge_id, body.answer, body.round)
 
     return router

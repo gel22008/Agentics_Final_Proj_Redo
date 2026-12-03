@@ -8,7 +8,7 @@ room row first, and never let database error text reach players.
 import uuid
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from sqlalchemy import delete, insert, select, update
@@ -22,7 +22,11 @@ from backend.app.challenges.repository import (
     EscapeResult,
     NewAttempt,
 )
-from backend.app.db.models import Attempt, Challenge, GameSession, MatchResult, Player as PlayerRow
+from backend.app.db.models import (
+    Attempt, Challenge, GameSession, MatchResult, Player as PlayerRow, SabotageActionRow,
+)
+from backend.app.db.scores import insert_result
+from backend.app.game.rules import HIDE_CLUE_SECONDS
 from backend.app.db.session_adapter import PostgresSessionTransaction
 from backend.app.sessions.repository import Phase, Player, RepositoryError, Role, StateConflict
 
@@ -31,6 +35,7 @@ PLAYERS = PlayerRow.__table__
 CHALLENGES = Challenge.__table__
 ATTEMPTS = Attempt.__table__
 RESULTS = MatchResult.__table__
+SABOTAGE = SabotageActionRow.__table__
 
 # Database rules that mean "someone else got there first" -> StateConflict (409), not a crash.
 CONFLICT_CONSTRAINTS = {"uq_attempts_one_counted_solve", "uq_results_session_id"}
@@ -156,15 +161,47 @@ class PostgresChallengeTransaction:
         ).scalar_one_or_none()
 
     def record_escape(self, result: EscapeResult) -> None:
+        """Result + final scores (backend/app/db/scores.py), then GAME_OVER, all in this transaction."""
         sid = _uuid(result.session_id)
-        self._run(insert(RESULTS).values(
-            session_id=sid, room_code=result.room_code, winner="NON_MAFIA", win_reason="ESCAPED",
-            rounds_played=result.rounds_played, challenges_solved=result.challenges_solved,
-            players_snapshot=result.players_snapshot, started_at=result.started_at, ended_at=result.ended_at,
-        ))
+        try:
+            insert_result(self._conn, session_id=sid, room_code=result.room_code, winner="NON_MAFIA",
+                          reason="ESCAPED", rounds_played=result.rounds_played,
+                          challenges_solved=result.challenges_solved, players_snapshot=result.players_snapshot,
+                          started_at=result.started_at, ended_at=result.ended_at)
+        except IntegrityError as exc:
+            name = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+            if name in CONFLICT_CONSTRAINTS:
+                raise StateConflict("The game already has a result.") from exc
+            raise RepositoryError("The database rejected the change.") from exc
+        except SQLAlchemyError as exc:
+            raise RepositoryError("Database operation failed.") from exc
+        # Same end-of-game state the round engine uses: no deadline, phase start = end time,
+        # and a new state version so every tab notices.
         self._run(update(SESSIONS).where(SESSIONS.c.id == sid).values(
-            phase=Phase.GAME_OVER.value, phase_deadline=None, ended_at=result.ended_at,
+            phase=Phase.GAME_OVER.value, phase_deadline=None, phase_started_at=result.ended_at,
+            ended_at=result.ended_at, state_version=SESSIONS.c.state_version + 1,
         ))
+
+    # ----- Week 3/4: what the team's round engine added to the challenge side -----
+
+    def bump_version(self, session_id: str) -> None:
+        """Every answer changes the shared state, so its version goes up (Jiya's engine contract)."""
+        self._run(update(SESSIONS).where(SESSIONS.c.id == _uuid(session_id))
+                  .values(state_version=SESSIONS.c.state_version + 1))
+
+    def clue_hidden_until(self, session_id: str, round_number: int) -> datetime | None:
+        """When this round's HIDE_CLUE sabotage stops hiding the escape puzzle (team rule:
+        the first HIDE_CLUE_SECONDS of the CHALLENGE phase). None = nothing hidden."""
+        row = self._run(
+            select(SESSIONS.c.phase_started_at)
+            .select_from(SESSIONS.join(SABOTAGE, (SABOTAGE.c.session_id == SESSIONS.c.id)
+                                       & (SABOTAGE.c.round_number == SESSIONS.c.current_round)))
+            .where(SESSIONS.c.id == _uuid(session_id), SESSIONS.c.current_round == round_number,
+                   SESSIONS.c.phase == Phase.CHALLENGE.value, SABOTAGE.c.action == "HIDE_CLUE")
+        ).first()
+        if row is None or row.phase_started_at is None:
+            return None
+        return row.phase_started_at.astimezone(timezone.utc) + timedelta(seconds=HIDE_CLUE_SECONDS)
 
 
 def _quiet_rollback(trans) -> None:
