@@ -10,6 +10,7 @@ export const CHALLENGE_MESSAGES: Record<string, string> = {
   CHALLENGE_NOT_FOUND: 'That challenge isn’t part of this round. Refresh the page.',
   GAME_NOT_STARTED: 'The game hasn’t started yet. Wait in the lobby.',
   STATE_CONFLICT: 'The game changed while you were answering. Try again.',
+  STALE_STATE: 'The game moved on to a new round before your answer arrived. Showing the latest round.',
   UNAUTHORIZED: 'Your seat in this room is no longer valid. Join the room again with its code.',
   NOT_ROOM_MEMBER: 'You’re not a player in this room. Join it with the room code first.',
   ROOM_NOT_FOUND: 'We couldn’t find that room.',

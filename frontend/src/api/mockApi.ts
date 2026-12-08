@@ -1,6 +1,22 @@
 import { ApiError } from './errors';
 import { MAX_PLAYERS, ROLES } from './types';
-import type { ApiErrorCode, ChallengeBoard, ChallengeStatus, ChallengeType, GameApi, GamePhase, JoinResult, Player, Role, Room, RoomStatus, Winner } from './types';
+import type {
+  ApiErrorCode,
+  ChallengeBoard,
+  ChallengeStatus,
+  ChallengeType,
+  GameApi,
+  GamePhase,
+  GameSnapshot,
+  JoinResult,
+  Player,
+  Role,
+  Room,
+  RoomStatus,
+  SabotageAction,
+  Winner,
+  WinReason,
+} from './types';
 import { GENERATED_CODE_ALPHABET, ROOM_CODE_LENGTH } from '../lib/validation';
 
 /*
@@ -11,10 +27,12 @@ import { GENERATED_CODE_ALPHABET, ROOM_CODE_LENGTH } from '../lib/validation';
  * start needs exactly 4, no joining a started room, token-based auth.
  * PROPOSED, not in backend: room expiry (ROOM_EXPIRED, seeded EXPRD9) and leaving a room.
  *
- * Challenges: a started room goes straight to round 1's CHALLENGE phase (there is
- * no round engine in the mock). Same rules as the backend: trimmed, case-sensitive
- * answers; 3 tries per player per challenge; a wrong answer takes 15 s off the
- * shared timer; a challenge counts once; 8 solves of 10 means the team escapes.
+ * Round engine: mirrors backend/app/game. A started room runs SABOTAGE -> CHALLENGE
+ * -> DISCUSSION -> VOTING -> ROUND_RESULTS for five rounds on server-style deadlines.
+ * Like the server, only getGame/castVote/sabotage apply due phase changes; the
+ * challenge endpoints never advance phases. Same challenge rules as the backend:
+ * answers ignore capitals and compare numbers by value; 3 tries per player per challenge; a wrong answer
+ * takes 15 s off the shared timer; a challenge counts once; 8 of 10 solves escapes.
  */
 
 export interface MockApiOptions {
@@ -34,10 +52,14 @@ export interface MockApiOptions {
   /** Length of the shared challenge timer, in seconds. */
   challengeSeconds?: number;
   /**
-   * Pretend this many challenges from earlier rounds are already solved
-   * (the mock only has round 1), so the 8-of-10 escape can be reached.
+   * Pretend this many challenges from earlier rounds are already solved,
+   * so the 8-of-10 escape can be reached quickly in tests and demos.
    */
   challengeStartSolved?: number;
+  /** Other phase windows in seconds (server defaults 15/60/30/10). */
+  phaseSeconds?: Partial<Record<'sabotage' | 'discussion' | 'voting' | 'results', number>>;
+  /** Phase a newly started game opens in. The server uses SABOTAGE; board tests use CHALLENGE. */
+  startPhase?: 'SABOTAGE' | 'CHALLENGE';
 }
 
 export const ESCAPE_TARGET = 8;
@@ -54,36 +76,52 @@ interface MockChallenge {
   answer: string;
 }
 
-/** Round 1 pair, matching backend/data/challenges.json. */
-const MOCK_CHALLENGES: MockChallenge[] = [
-  {
-    id: 'CM01',
-    type: 'CODING',
-    prompt: 'What integer does sum(n for n in [1, 2, 3, 4, 5, 6] if n % 2 == 0) return? Submit the integer only.',
-    answer: '12',
-  },
-  {
-    id: 'CM02',
-    type: 'ESCAPE',
-    prompt: 'A Caesar cipher shifted each original letter forward by 3. Decode KHOOR. Submit five uppercase letters.',
-    answer: 'HELLO',
-  },
+/** All ten challenges, matching backend/data/challenges.json (demo data; answers stay in this module). */
+const MOCK_CHALLENGES: (MockChallenge & { round: number })[] = [
+  { id: 'CM01', round: 1, type: 'CODING', answer: '12', prompt: 'What integer does sum(n for n in [1, 2, 3, 4, 5, 6] if n % 2 == 0) return? Submit the integer only.' },
+  { id: 'CM02', round: 1, type: 'ESCAPE', answer: 'HELLO', prompt: 'A Caesar cipher shifted each original letter forward by 3. Decode KHOOR. Submit five letters. Capitalization does not matter.' },
+  { id: 'CM03', round: 2, type: 'CODING', answer: '3', prompt: 'What integer does len(set([2, 2, 3, 5, 5])) return? Submit the integer only.' },
+  { id: 'CM04', round: 2, type: 'ESCAPE', answer: '42', prompt: 'The lock sequence follows n*(n+1) for consecutive positive integers: 2, 6, 12, 20, 30. What comes next? Submit the integer only.' },
+  { id: 'CM05', round: 3, type: 'CODING', answer: '45', prompt: 'Convert the binary integer 101101 to decimal. Submit the decimal integer only.' },
+  { id: 'CM06', round: 3, type: 'ESCAPE', answer: '264', prompt: 'Use each digit 2, 4, 6 exactly once. The hundreds digit is the smallest, the tens digit is the largest, and the ones digit is the remaining digit. Submit the three-digit door code.' },
+  { id: 'CM07', round: 4, type: 'CODING', answer: '16', prompt: 'Start with x = 1. Repeat x = x * 2 exactly four times. What is x? Submit the integer only.' },
+  { id: 'CM08', round: 4, type: 'ESCAPE', answer: '2K7A', prompt: 'The mirror lock reverses character order. Reverse A7K2. Submit four characters. Capitalization does not matter.' },
+  { id: 'CM09', round: 5, type: 'CODING', answer: '1,2,4', prompt: 'Sort the unique values of [4, 1, 4, 2] in ascending order. Submit comma-separated integers without brackets. Spaces are allowed.' },
+  { id: 'CM10', round: 5, type: 'ESCAPE', answer: 'BLUE', prompt: 'Only the box whose label is true holds the key. RED: 2+2=5. BLUE: 3*3=9. GREEN: 8<3. Submit the box color. Capitalization does not matter.' },
 ];
+
+const HIDDEN_CLUE_PROMPT = 'This clue is hidden by a sabotage. It will be revealed shortly — work on the coding challenge meanwhile.';
+const FINAL_ROUND = 5;
+const MAX_SABOTAGES = 3;
+const CONNECTED_WINDOW_MS = 10_000;
 
 interface MockGame {
   phase: GamePhase;
   round: number;
-  /** Epoch ms when the shared challenge timer ends. */
+  /** Epoch ms when the current phase started. */
+  phaseStartedAt: number;
+  /** Epoch ms when the current phase ends. In CHALLENGE this is the shared challenge timer. */
   deadline: number;
+  version: number;
   solved: string[];
+  solvedBy?: Record<string, string>;
   preSolved: number;
   /** `${playerId}:${challengeId}` -> tries used. */
   attempts: Record<string, number>;
+  /** round -> voterId -> targetId */
+  votes: Record<number, Record<string, string>>;
+  /** round -> action */
+  sabotage: Record<number, SabotageAction>;
+  outcomes: { round: number; votesCast: number; eliminatedPlayerId: string | null }[];
+  lastSeen: Record<string, number>;
   winner: Winner | null;
+  reason: WinReason | null;
 }
 
 interface MockPlayer extends Player {
   token: string;
+  /** Added by the bot timer (VITE_MOCK_BOTS); bots also vote on their own. */
+  isBot?: boolean;
 }
 
 interface MockRoom {
@@ -137,6 +175,32 @@ function seededRooms(): MockState {
       expiresAt: new Date(0).toISOString(),
     },
   };
+}
+
+/**
+ * Same answer rule as the backend (backend/app/challenges/matching.py): trim and
+ * collapse spaces, ignore capitals, compare numbers by value (12 = 12.0 = +12 = 012),
+ * and compare comma lists item by item (1, 2, 4 = 1,2,4).
+ */
+const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
+
+function canonicalNumber(text: string): string | null {
+  if (!NUMBER.test(text)) return null;
+  const sign = text.startsWith('-') ? '-' : '';
+  const [whole = '', fraction = ''] = text.replace(/^[+-]/, '').split('.');
+  const integer = whole.replace(/^0+/, '') || '0';
+  const decimals = fraction.replace(/0+$/, '');
+  const value = decimals ? `${integer}.${decimals}` : integer;
+  return value === '0' ? '0' : sign + value;
+}
+
+function canonicalItem(text: string): string {
+  const collapsed = text.trim().split(/\s+/).join(' ');
+  return canonicalNumber(collapsed) ?? collapsed.toLowerCase();
+}
+
+export function canonicalAnswer(text: string): string {
+  return text.trim().split(',').map(canonicalItem).join(',');
 }
 
 function fail(code: ApiErrorCode): never {
@@ -269,18 +333,34 @@ export function createMockApi(options: MockApiOptions = {}): GameApi {
     };
   }
 
-  /** Started rooms get their challenge state the first time anyone looks. */
+  const windows = {
+    SABOTAGE: options.phaseSeconds?.sabotage ?? 15,
+    DISCUSSION: options.phaseSeconds?.discussion ?? 60,
+    VOTING: options.phaseSeconds?.voting ?? 30,
+    ROUND_RESULTS: options.phaseSeconds?.results ?? 10,
+  } as const;
+
+  /** Started rooms get their game state the first time anyone looks. */
   function gameFor(room: MockRoom): MockGame {
     if (room.status === 'waiting') fail('GAME_NOT_STARTED');
     if (!room.game) {
+      const phase = options.startPhase ?? 'SABOTAGE';
+      const at = now();
       room.game = {
-        phase: 'CHALLENGE',
+        phase,
         round: 1,
-        deadline: now() + challengeSeconds * 1000,
+        phaseStartedAt: at,
+        deadline: at + (phase === 'CHALLENGE' ? challengeSeconds : windows.SABOTAGE) * 1000,
+        version: 1,
         solved: [],
         preSolved: challengeStartSolved,
         attempts: {},
+        votes: {},
+        sabotage: {},
+        outcomes: [],
+        lastSeen: {},
         winner: null,
+        reason: null,
       };
     }
     return room.game;
@@ -294,8 +374,115 @@ export function createMockApi(options: MockApiOptions = {}): GameApi {
     return game.preSolved + game.solved.length;
   }
 
+  function roundChallenges(round: number) {
+    return MOCK_CHALLENGES.filter((c) => c.round === round);
+  }
+
+  function roleOf(room: MockRoom, playerId: string): Role {
+    const role = room.demoRoles?.[playerId];
+    if (!role) fail('ROLE_UNAVAILABLE');
+    return role;
+  }
+
+  function finish(room: MockRoom, game: MockGame, winner: Winner, reason: WinReason, at: number): void {
+    game.phase = 'GAME_OVER';
+    game.winner = winner;
+    game.reason = reason;
+    game.phaseStartedAt = at;
+    game.version++;
+    room.status = 'finished';
+  }
+
+  function enter(game: MockGame, phase: GamePhase, round: number, at: number): void {
+    let seconds: number;
+    if (phase === 'CHALLENGE') {
+      seconds = game.sabotage[round] === 'REDUCE_TIME' ? Math.max(Math.min(15, challengeSeconds), challengeSeconds - 30) : challengeSeconds;
+    } else {
+      seconds = windows[phase as keyof typeof windows];
+    }
+    game.phase = phase;
+    game.round = round;
+    game.phaseStartedAt = at;
+    game.deadline = at + seconds * 1000;
+    game.version++;
+  }
+
+  function resolveRound(room: MockRoom, game: MockGame, at: number): void {
+    const active = new Set(room.players.filter((p) => p.isActive).map((p) => p.id));
+    const counted = Object.entries(game.votes[game.round] ?? {}).filter(
+      ([voter, target]) => active.has(voter) && active.has(target) && voter !== target,
+    );
+    let eliminated: string | null = null;
+    if (game.round >= 3 && counted.length) {
+      const tally = new Map<string, number>();
+      for (const [, target] of counted) tally.set(target, (tally.get(target) ?? 0) + 1);
+      const ranked = [...tally.entries()].sort((a, b) => b[1] - a[1]);
+      const tied = ranked.length > 1 && ranked[1]![1] === ranked[0]![1];
+      if (!tied && ranked[0]![1] >= Math.floor(active.size / 2) + 1) eliminated = ranked[0]![0];
+    }
+    game.outcomes.push({ round: game.round, votesCast: counted.length, eliminatedPlayerId: eliminated });
+    if (eliminated) {
+      room.players.find((p) => p.id === eliminated)!.isActive = false;
+      active.delete(eliminated);
+    }
+    const mafiaActive = [...active].some((id) => room.demoRoles?.[id] === 'MAFIA');
+    const town = [...active].filter((id) => room.demoRoles?.[id] !== 'MAFIA').length;
+    if (solvedCount(game) >= ESCAPE_TARGET) return finish(room, game, 'NON_MAFIA', 'ESCAPED', at);
+    if (!mafiaActive) return finish(room, game, 'NON_MAFIA', 'MAFIA_ELIMINATED', at);
+    if (town <= 1) return finish(room, game, 'MAFIA', 'MAFIA_PARITY', at);
+    if (game.round >= FINAL_ROUND) return finish(room, game, 'MAFIA', 'ROUND_LIMIT', at);
+    enter(game, 'ROUND_RESULTS', game.round, at);
+  }
+
+  /** Apply every phase change that is due, from the stored deadlines (same as the server). */
+  function advance(room: MockRoom, game: MockGame): void {
+    for (let guard = 0; guard < 64; guard++) {
+      if (game.phase === 'GAME_OVER' || game.phase === 'WAITING') return;
+      const t = now();
+      let early = false;
+      if (game.phase === 'CHALLENGE') early = roundChallenges(game.round).every((c) => game.solved.includes(c.id));
+      if (game.phase === 'VOTING') {
+        const voters = game.votes[game.round] ?? {};
+        early = room.players.filter((p) => p.isActive).every((p) => voters[p.id]);
+      }
+      if (!early && t < game.deadline) return;
+      const at = Math.min(t, game.deadline);
+      if (game.phase === 'VOTING') resolveRound(room, game, at);
+      else if (game.phase === 'ROUND_RESULTS') enter(game, 'SABOTAGE', game.round + 1, at);
+      else enter(game, ({ SABOTAGE: 'CHALLENGE', CHALLENGE: 'DISCUSSION', DISCUSSION: 'VOTING' } as const)[game.phase], game.round, at);
+    }
+  }
+
+  /**
+   * Mock only (VITE_MOCK_BOTS): bots that haven't voted yet vote now, mostly for
+   * one shared suspect, so a single tab can play through eliminations.
+   */
+  function botsVote(room: MockRoom, game: MockGame): void {
+    if (game.phase !== 'VOTING') return;
+    const votes = (game.votes[game.round] ??= {});
+    const active = room.players.filter((p) => p.isActive);
+    const waiting = active.filter((p) => p.isBot && !votes[p.id]);
+    if (waiting.length === 0) return;
+    const suspect = active[Math.floor(Math.random() * active.length)]!;
+    for (const bot of waiting) {
+      const others = active.filter((p) => p.id !== bot.id);
+      const pick = suspect.id !== bot.id && Math.random() < 0.75 ? suspect : others[Math.floor(Math.random() * others.length)]!;
+      votes[bot.id] = pick.id;
+    }
+    game.version++;
+    advance(room, game);
+  }
+
+  function clueHiddenUntil(game: MockGame): number | null {
+    if (game.phase !== 'CHALLENGE' || game.sabotage[game.round] !== 'HIDE_CLUE') return null;
+    const until = game.phaseStartedAt + 30_000;
+    return until > now() ? until : null;
+  }
+
   function toBoard(room: MockRoom, game: MockGame, playerId: string): ChallengeBoard {
     const timerOpen = game.phase === 'CHALLENGE' && secondsLeft(game) > 0;
+    const hidden = clueHiddenUntil(game);
+    const playing = game.phase !== 'GAME_OVER';
     return {
       roomCode: room.code,
       phase: game.phase,
@@ -303,14 +490,81 @@ export function createMockApi(options: MockApiOptions = {}): GameApi {
       solvedCount: solvedCount(game),
       escapeTarget: ESCAPE_TARGET,
       totalChallenges: TOTAL_CHALLENGES,
-      deadline: new Date(game.deadline).toISOString(),
-      secondsRemaining: secondsLeft(game),
-      challenges: MOCK_CHALLENGES.map(({ id, type, prompt }) => {
+      deadline: playing ? new Date(game.deadline).toISOString() : null,
+      secondsRemaining: playing ? secondsLeft(game) : null,
+      challenges: roundChallenges(game.round).map(({ id, type, prompt }) => {
         const status: ChallengeStatus = game.solved.includes(id) ? 'SOLVED' : timerOpen ? 'OPEN' : 'CLOSED';
-        return { id, type, prompt, status, attemptsLeft: MAX_ATTEMPTS - (game.attempts[`${playerId}:${id}`] ?? 0) };
+        return {
+          id,
+          type,
+          prompt: !timerOpen
+            ? 'This prompt is available only while the challenge is open.'
+            : hidden && type === 'ESCAPE' ? HIDDEN_CLUE_PROMPT : prompt,
+          status,
+          attemptsLeft: MAX_ATTEMPTS - (game.attempts[`${playerId}:${id}`] ?? 0),
+        };
       }),
+      clueHiddenUntil: hidden ? new Date(hidden).toISOString() : null,
       winner: game.winner,
     };
+  }
+
+  function toSnapshot(room: MockRoom, game: MockGame, player: MockPlayer): GameSnapshot {
+    const t = now();
+    const role = roleOf(room, player.id);
+    const playing = game.phase !== 'GAME_OVER';
+    const active = room.players.filter((p) => p.isActive);
+    const votes = game.votes[game.round] ?? {};
+    const history = Object.keys(game.sabotage).length;
+    const thisRound = game.sabotage[game.round] ?? null;
+    const visible = playing && game.phase !== 'SABOTAGE' ? thisRound : null;
+    const hidden = clueHiddenUntil(game);
+    const last = game.outcomes[game.outcomes.length - 1];
+    return {
+      roomCode: room.code,
+      stateVersion: game.version,
+      phase: game.phase,
+      round: game.round,
+      finalRound: FINAL_ROUND,
+      phaseDeadline: playing ? new Date(game.deadline).toISOString() : null,
+      secondsRemaining: playing ? secondsLeft(game) : null,
+      solvedCount: solvedCount(game),
+      escapeTarget: ESCAPE_TARGET,
+      me: { id: player.id, name: player.name, isHost: player.id === room.hostId, isActive: player.isActive, role },
+      players: room.players.map((p) => ({
+        id: p.id,
+        name: p.name,
+        isHost: p.id === room.hostId,
+        isActive: p.isActive,
+        connected: t - (game.lastSeen[p.id] ?? -Infinity) <= CONNECTED_WINDOW_MS,
+      })),
+      voting:
+        game.phase === 'VOTING'
+          ? {
+              votesCast: active.filter((p) => votes[p.id]).length,
+              eligibleVoters: active.length,
+              hasVoted: Boolean(votes[player.id]),
+              myVote: votes[player.id] ?? null,
+              canEliminate: game.round >= 3,
+              threshold: Math.floor(active.length / 2) + 1,
+            }
+          : null,
+      sabotage:
+        role === 'MAFIA'
+          ? {
+              remaining: MAX_SABOTAGES - history,
+              usedThisRound: thisRound,
+              canAct: game.phase === 'SABOTAGE' && player.isActive && !thisRound && history < MAX_SABOTAGES,
+            }
+          : null,
+      effects: { timeReduced: visible === 'REDUCE_TIME', clueHiddenUntil: hidden ? new Date(hidden).toISOString() : null },
+      lastRound: last ? { ...last, eliminationRound: last.round >= 3 } : null,
+      result: game.winner && game.reason ? { winner: game.winner, reason: game.reason } : null,
+    };
+  }
+
+  function requireRound(game: MockGame, round: number | undefined): void {
+    if (round !== undefined && round !== game.round) fail('STALE_STATE');
   }
 
   function startBots(code: string): void {
@@ -321,7 +575,7 @@ export function createMockApi(options: MockApiOptions = {}): GameApi {
         if (!room) return false;
         applyExpiry(room);
         if (room.status !== 'waiting' || room.players.length >= MAX_PLAYERS) return false;
-        addPlayer(room, BOT_NAMES[next++ % BOT_NAMES.length]!);
+        addPlayer(room, BOT_NAMES[next++ % BOT_NAMES.length]!).isBot = true;
         return room.players.length < MAX_PLAYERS;
       });
       if (!keepGoing) clearInterval(timer);
@@ -381,7 +635,14 @@ export function createMockApi(options: MockApiOptions = {}): GameApi {
         const waiting = room.status === 'waiting';
         const role = waiting ? null : room.demoRoles?.[player.id];
         if (!waiting && !role) fail('ROLE_UNAVAILABLE');
-        return { roomCode: code, phase: waiting ? 'WAITING' : 'SABOTAGE', round: waiting ? 0 : 1, myPlayerId: player.id, myRole: role ?? null };
+        const game = waiting ? null : gameFor(room);
+        return {
+          roomCode: code,
+          phase: game ? game.phase : 'WAITING',
+          round: game ? game.round : 0,
+          myPlayerId: player.id,
+          myRole: role ?? null,
+        };
       });
     },
 
@@ -428,14 +689,15 @@ export function createMockApi(options: MockApiOptions = {}): GameApi {
       });
     },
 
-    async submitAnswer(code, token, challengeId, answer) {
+    async submitAnswer(code, token, challengeId, answer, round) {
       await delay();
       return transact((state) => {
         const { room, player } = authorize(state, code, token);
         const game = gameFor(room);
-        if (!player.isActive) fail('PLAYER_ELIMINATED');
+        requireRound(game, round);
         if (game.phase !== 'CHALLENGE') fail('WRONG_PHASE');
-        const challenge = MOCK_CHALLENGES.find((c) => c.id === challengeId);
+        if (!player.isActive) fail('PLAYER_ELIMINATED');
+        const challenge = roundChallenges(game.round).find((c) => c.id === challengeId);
         if (!challenge) fail('CHALLENGE_NOT_FOUND');
         const submitted = answer.trim();
         if (submitted.length < 1 || submitted.length > MAX_ANSWER_LENGTH) fail('INVALID_ANSWER');
@@ -445,16 +707,14 @@ export function createMockApi(options: MockApiOptions = {}): GameApi {
         const used = game.attempts[key] ?? 0;
         if (used >= MAX_ATTEMPTS) fail('ATTEMPT_LIMIT');
         game.attempts[key] = used + 1;
+        game.version++;
 
-        const correct = submitted === challenge.answer;
+        const correct = canonicalAnswer(submitted) === canonicalAnswer(challenge.answer);
         let penaltySeconds = 0;
         if (correct) {
           game.solved.push(challenge.id);
-          if (solvedCount(game) >= ESCAPE_TARGET) {
-            game.winner = 'NON_MAFIA';
-            game.phase = 'GAME_OVER';
-            room.status = 'finished';
-          }
+          (game.solvedBy ??= {})[challenge.id] = player.id;
+          if (solvedCount(game) >= ESCAPE_TARGET) finish(room, game, 'NON_MAFIA', 'ESCAPED', now());
         } else {
           penaltySeconds = WRONG_ANSWER_PENALTY_SECONDS;
           game.deadline = Math.max(now(), game.deadline - WRONG_ANSWER_PENALTY_SECONDS * 1000);
@@ -470,6 +730,85 @@ export function createMockApi(options: MockApiOptions = {}): GameApi {
           secondsRemaining: secondsLeft(game),
           phase: game.phase,
           winner: game.winner,
+        };
+      });
+    },
+
+    async getGame(code, token) {
+      await delay();
+      return transact((state) => {
+        const { room, player } = authorize(state, code, token);
+        const game = gameFor(room);
+        advance(room, game);
+        if (bots) {
+          botsVote(room, game);
+          // Bots never poll; count them as connected so the roster doesn't say "Reconnecting…".
+          for (const bot of room.players) if (bot.isBot) game.lastSeen[bot.id] = now();
+        }
+        game.lastSeen[player.id] = now();
+        return toSnapshot(room, game, player);
+      });
+    },
+
+    async castVote(code, token, round, candidateId) {
+      await delay();
+      return transact((state) => {
+        const { room, player } = authorize(state, code, token);
+        const game = gameFor(room);
+        advance(room, game);
+        requireRound(game, round);
+        if (game.phase !== 'VOTING') fail('WRONG_PHASE');
+        if (!player.isActive) fail('PLAYER_ELIMINATED');
+        const candidate = room.players.find((p) => p.id === candidateId);
+        if (!candidate) fail('CANDIDATE_NOT_FOUND');
+        if (candidate.id === player.id || !candidate.isActive) fail('INELIGIBLE_CANDIDATE');
+        const votes = (game.votes[game.round] ??= {});
+        if (votes[player.id]) fail('DUPLICATE_VOTE');
+        votes[player.id] = candidate.id;
+        game.version++;
+        const votedRound = game.round;
+        advance(room, game);
+        return { round: votedRound, phase: game.phase, stateVersion: game.version };
+      });
+    },
+
+    async sabotage(code, token, round, action) {
+      await delay();
+      return transact((state) => {
+        const { room, player } = authorize(state, code, token);
+        const game = gameFor(room);
+        advance(room, game);
+        requireRound(game, round);
+        if (action !== 'HIDE_CLUE' && action !== 'REDUCE_TIME') fail('INVALID_SABOTAGE');
+        if (roleOf(room, player.id) !== 'MAFIA') fail('MAFIA_ONLY');
+        if (!player.isActive) fail('PLAYER_ELIMINATED');
+        if (game.phase !== 'SABOTAGE') fail('WRONG_PHASE');
+        const used = Object.keys(game.sabotage).length;
+        if (game.sabotage[game.round] || used >= MAX_SABOTAGES) fail('SABOTAGE_LIMIT');
+        game.sabotage[game.round] = action;
+        game.version++;
+        return { round: game.round, action, remainingSabotages: MAX_SABOTAGES - used - 1, stateVersion: game.version };
+      });
+    },
+
+    async getResults(code, token) {
+      await delay();
+      return transact((state) => {
+        const { room } = authorize(state, code, token);
+        const game = room.game;
+        if (!game || game.phase !== 'GAME_OVER' || !game.winner || !game.reason) fail('GAME_NOT_OVER');
+        return {
+          winner: game.winner,
+          reason: game.reason,
+          solvedCount: solvedCount(game),
+          finalRound: game.round,
+          completedAt: new Date(game.phaseStartedAt).toISOString(),
+          players: room.players.map((p) => {
+            const role = roleOf(room, p.id);
+            const won = (role === 'MAFIA') === (game.winner === 'MAFIA');
+            const solves = Object.values(game.solvedBy ?? {}).filter((id) => id === p.id).length;
+            return { id: p.id, role, score: (won ? 100 : 0) + 10 * solves };
+          }),
         };
       });
     },

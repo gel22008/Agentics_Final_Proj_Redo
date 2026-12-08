@@ -70,5 +70,6 @@ export interface AnswerResult {
 
 export interface ChallengeApi {
   getBoard(code: string, token: string): Promise<Board>;
-  submitAnswer(code: string, token: string, challengeId: string, answer: string): Promise<AnswerResult>;
+  /** `round` = the round this screen shows; if the game already moved on, the server answers STALE_STATE. */
+  submitAnswer(code: string, token: string, challengeId: string, answer: string, round?: number): Promise<AnswerResult>;
 }

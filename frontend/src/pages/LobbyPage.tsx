@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useApi } from '../api/ApiProvider';
 import { MAX_PLAYERS } from '../api/types';
@@ -6,10 +7,16 @@ import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/Spinner';
+import { UnlockOverlay } from '../components/UnlockOverlay';
 import { useMutation } from '../hooks/useMutation';
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { useRoom } from '../hooks/useRoom';
+import { useScrambleText } from '../hooks/useScrambleText';
 import { normalizeCode } from '../lib/validation';
 import { useSession } from '../session/SessionProvider';
+
+/** How long everyone sees the "door unlocking" moment before moving on. Skipped with reduced motion. */
+export const UNLOCK_MS = 1400;
 
 export function LobbyPage() {
   const api = useApi();
@@ -24,11 +31,28 @@ export function LobbyPage() {
   const [copied, setCopied] = useState(false);
   // Set when this player chooses to go home, so the no-seat redirect below doesn't race navigate('/').
   const leavingRef = useRef(false);
+  const reducedMotion = usePrefersReducedMotion();
+  const displayCode = useScrambleText(code, { enabled: !reducedMotion });
 
-  const started = room?.status === 'in_progress';
+  // The host knows the game started as soon as Start succeeds; everyone else learns from polling.
+  const [startedHere, setStartedHere] = useState(false);
+  const started = startedHere || room?.status === 'in_progress';
+  // A finished game has nothing left to wait for: show its results instead of an old lobby.
+  const finished = room?.status === 'finished';
   useEffect(() => {
-    if (started) navigate(`/room/${code}/role`, { replace: true });
-  }, [started, code, navigate]);
+    if (finished) {
+      navigate(`/room/${code}/result`, { replace: true });
+      return;
+    }
+    if (!started) return;
+    const goToRole = () => navigate(`/room/${code}/role`, { replace: true });
+    if (reducedMotion) {
+      goToRole();
+      return;
+    }
+    const timer = setTimeout(goToRole, UNLOCK_MS);
+    return () => clearTimeout(timer);
+  }, [started, finished, reducedMotion, code, navigate]);
 
   // No seat for this room in this tab: send them to Join with the code filled in.
   if (!mySeat) return leavingRef.current ? null : <Navigate to={`/?code=${encodeURIComponent(code)}`} replace />;
@@ -47,7 +71,7 @@ export function LobbyPage() {
 
   async function handleStart() {
     const result = await start.run();
-    if (result.ok) navigate(`/room/${code}/role`, { replace: true });
+    if (result.ok) setStartedHere(true);
   }
 
   async function handleCopy() {
@@ -84,13 +108,24 @@ export function LobbyPage() {
 
   return (
     <div className="lobby">
+      {started && !reducedMotion && <UnlockOverlay durationMs={UNLOCK_MS} />}
       {stale && <Banner>Connection lost. Showing the last known lobby while we reconnect…</Banner>}
 
       <section className="lobby__code" aria-labelledby="room-code-label">
         <p id="room-code-label" className="lobby__code-label">
           Room code
         </p>
-        <p className="lobby__code-value room-code">{code}</p>
+        <p className="lobby__code-display room-code">
+          {/* .lobby__code-value holds exactly the real code (screen readers, e2e). */}
+          <span className="lobby__code-value visually-hidden">{code}</span>
+          <span aria-hidden="true">
+            {[...displayCode].map((char, i) => (
+              <span key={i} className={char === code[i] ? 'code-char code-char--locked' : 'code-char'}>
+                {char}
+              </span>
+            ))}
+          </span>
+        </p>
         <Button variant="ghost" onClick={handleCopy}>
           {copied ? 'Copied!' : 'Copy code'}
         </Button>
@@ -102,12 +137,15 @@ export function LobbyPage() {
           Players
         </h1>
         <p className="lobby__count" aria-live="polite">
-          {count} of {MAX_PLAYERS} players
+          {/* Re-keyed so the bump animation replays on each change; the live region itself stays mounted. */}
+          <span key={count} className="lobby__count-text">
+            {count} of {MAX_PLAYERS} players
+          </span>
         </p>
         <ul className="slots">
           {slots.map((player, i) =>
             player ? (
-              <li key={player.id} className="slot slot--filled">
+              <li key={player.id} className="slot slot--filled" style={{ '--i': i } as CSSProperties}>
                 <span className="slot__name">{player.name}</span>
                 <span className="slot__tags">
                   {player.id === room.hostId && <span className="tag tag--host">Host</span>}

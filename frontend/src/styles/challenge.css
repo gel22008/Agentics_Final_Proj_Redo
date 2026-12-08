@@ -308,15 +308,17 @@
   flex-wrap: wrap;
 }
 
-/* ---- Dec 2: visible type labels (the shared .tag has dark text and no background) ---- */
+/* ---- Dec 2: visible type labels (with their own text colour, whatever the shared .tag uses) ---- */
 
 .tag--coding {
   background: var(--color-cyan);
+  color: var(--color-on-accent);
   text-transform: none;
 }
 
 .tag--escape {
   background: var(--color-text);
+  color: var(--color-on-accent);
   text-transform: none;
 }
 

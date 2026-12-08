@@ -1,14 +1,15 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
-import { App, ROUTER_FUTURE } from '../App';
+import { App } from '../App';
 import { ApiProvider } from '../api/ApiProvider';
 import { ChallengeApiProvider } from '../challenges/ChallengeApiProvider';
 import { ChallengeError } from '../challenges/errors';
 import { C1_ID, E2_ID, makeBoard, makeCard, makeChoiceCard, makeResult } from '../challenges/testData';
 import type { AnswerResult, Board, ChallengeApi } from '../challenges/types';
 import { SessionProvider } from '../session/SessionProvider';
+import { CHALLENGE_INSTRUCTIONS, ChallengePage } from './ChallengePage';
 import { SEAT, deferred, fakeApi } from '../test/renderApp';
 
 const PATH = '/room/ABC234/challenge';
@@ -32,7 +33,7 @@ function renderChallenges(api: ChallengeApi, withSeat = true) {
     <ApiProvider api={fakeApi()}>
       <ChallengeApiProvider api={api}>
         <SessionProvider>
-          <MemoryRouter initialEntries={[PATH]} future={ROUTER_FUTURE}>
+          <MemoryRouter initialEntries={[PATH]}>
             <App />
             <LocationProbe />
           </MemoryRouter>
@@ -76,7 +77,7 @@ describe('ChallengePage', () => {
     await user.click(screen.getByRole('button', { name: 'Submit answer' }));
 
     expect(await screen.findByText('Correct! +1 toward your escape.')).toBeInTheDocument();
-    expect(submit).toHaveBeenCalledWith('ABC234', 'token-p1', C1_ID, '6');
+    expect(submit).toHaveBeenCalledWith('ABC234', 'token-p1', C1_ID, '6', 1); // + the round it was shown in
     await waitFor(() => expect(api.getBoard).toHaveBeenCalledTimes(2)); // refreshed right after answering
   });
 
@@ -101,7 +102,7 @@ describe('ChallengePage', () => {
 
     await user.click(await screen.findByRole('radio', { name: /Blue door/ }));
     await user.click(screen.getByRole('button', { name: 'Submit answer' }));
-    expect(submit).toHaveBeenCalledWith('ABC234', 'token-p1', E2_ID, 'B');
+    expect(submit).toHaveBeenCalledWith('ABC234', 'token-p1', E2_ID, 'B', 1);
   });
 
   it('a wrong answer says how much time the team lost', async () => {
@@ -273,9 +274,23 @@ describe('ChallengePage', () => {
     expect(await screen.findByText('Waiting for this round’s challenge phase to open…')).toBeInTheDocument();
   });
 
-  it('shows the escape when the team wins', async () => {
+  it('shows the escape when the team wins, with a link to the results', async () => {
     renderChallenges(boardApi(makeBoard({ phase: 'GAME_OVER', winner: 'NON_MAFIA', solvedCount: 8 })));
-    expect(await screen.findByText('You escaped! The team solved 8 challenges.')).toBeInTheDocument();
+    expect(await screen.findByText(/You escaped! The team solved 8 challenges\./)).toBeInTheDocument();
+    // B7 (team's old test: escape banner links to the results screen).
+    expect(screen.getByRole('link', { name: 'See the results and everyone’s roles' })).toHaveAttribute(
+      'href',
+      '/room/ABC234/result',
+    );
+  });
+
+  it('links to the results when the Mafia wins too', async () => {
+    renderChallenges(boardApi(makeBoard({ phase: 'GAME_OVER', winner: 'MAFIA' })));
+    expect(await screen.findByText(/The Mafia won this game\./)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See the results and everyone’s roles' })).toHaveAttribute(
+      'href',
+      '/room/ABC234/result',
+    );
   });
 
   it('a tab without a seat is sent to Join with the code filled in', async () => {
@@ -289,5 +304,154 @@ describe('ChallengePage', () => {
     renderChallenges(fakeChallengeApi({ getBoard: () => Promise.reject(new ChallengeError('UNAUTHORIZED', 401)) }));
     expect(await screen.findByRole('heading', { name: 'Can’t open the challenges' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Back to home' })).toBeInTheDocument();
+  });
+});
+
+/* ---- Inside Jiya's game screen (GamePage's challenge slot, which is Gabriella's) ---- */
+
+function renderEmbedded(api: ChallengeApi, onChange = vi.fn()) {
+  window.sessionStorage.setItem('codemafia.seat', JSON.stringify(SEAT));
+  render(
+    <ApiProvider api={fakeApi()}>
+      <ChallengeApiProvider api={api}>
+        <SessionProvider>
+          <MemoryRouter initialEntries={['/room/ABC234/play']}>
+            <Routes>
+              <Route path="room/:code/play" element={<ChallengePage embedded onChange={onChange} />} />
+            </Routes>
+          </MemoryRouter>
+        </SessionProvider>
+      </ChallengeApiProvider>
+    </ApiProvider>,
+  );
+  return onChange;
+}
+
+describe('ChallengePage embedded in the game screen', () => {
+  it('leaves the round, timer and progress to the game screen', async () => {
+    renderEmbedded(boardApi(makeBoard()));
+    expect(await screen.findByText(CHALLENGE_INSTRUCTIONS)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'The 80/20 Split That Isn’t' })).toBeInTheDocument();
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument();
+    expect(screen.queryByText(/solved to escape/)).not.toBeInTheDocument();
+  });
+
+  it('tells the game screen to refresh after every answer', async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn(async () => makeResult());
+    const onChange = renderEmbedded(boardApi(makeBoard({ round: 3, challenges: [makeCard()] }), submit));
+    await user.type(await screen.findByLabelText(/Your answer/), '6');
+    await user.click(screen.getByRole('button', { name: 'Submit answer' }));
+    expect(await screen.findByText('Correct! +1 toward your escape.')).toBeInTheDocument();
+    expect(submit).toHaveBeenCalledWith('ABC234', 'token-p1', C1_ID, '6', 3);
+    expect(onChange).toHaveBeenCalled();
+  });
+
+  it('an answer from a round that already ended says so and resyncs', async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn(() => Promise.reject(new ChallengeError('STALE_STATE', 409)));
+    const onChange = renderEmbedded(boardApi(makeBoard({ challenges: [makeCard()] }), submit));
+    await user.type(await screen.findByLabelText(/Your answer/), '6');
+    await user.click(screen.getByRole('button', { name: 'Submit answer' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('moved on to a new round');
+    expect(onChange).toHaveBeenCalled();
+  });
+
+  it('shows when the Mafia hid the escape clue', async () => {
+    renderEmbedded(boardApi(makeBoard({ clueHiddenUntil: '2026-12-02T20:00:30Z' })));
+    expect(await screen.findByText(/escape clue is hidden for a moment/)).toBeInTheDocument();
+  });
+});
+
+/*
+ * ---- B7 checks (Dec 8): the intents of the team's old challenge-screen tests that had no
+ * equivalent yet, plus two behaviours that were built but untested. ----
+ */
+describe('ChallengePage: B7 checks', () => {
+  const flush = () => act(() => vi.advanceTimersByTimeAsync(0));
+  const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  it('shows a loading state until the first board arrives', async () => {
+    const first = deferred<Board>();
+    renderChallenges(fakeChallengeApi({ getBoard: () => first.promise }));
+    expect(await screen.findByText('Loading challenges…')).toBeInTheDocument();
+    first.resolve(makeBoard());
+    expect(await screen.findByRole('heading', { name: 'The 80/20 Split That Isn’t' })).toBeInTheDocument();
+    expect(screen.queryByText('Loading challenges…')).not.toBeInTheDocument();
+  });
+
+  it('keeps polling, so a teammate’s solve shows up without answering', async () => {
+    vi.useFakeTimers();
+    const boards = [makeBoard({ solvedCount: 0 }), makeBoard({ solvedCount: 1 })];
+    const getBoard = vi.fn(async () => boards.shift() ?? makeBoard({ solvedCount: 1 }));
+    renderChallenges(fakeChallengeApi({ getBoard }));
+    await flush();
+    expect(screen.getByText(/of 8 solved to escape/)).toHaveTextContent('0 of 8');
+    await advance(1000); // CHALLENGE_POLL_MS
+    expect(getBoard).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(/of 8 solved to escape/)).toHaveTextContent('1 of 8');
+  });
+
+  it('a failed first load shows an error with a retry that works', async () => {
+    const user = userEvent.setup();
+    const getBoard = vi
+      .fn<ChallengeApi['getBoard']>()
+      .mockRejectedValueOnce(new ChallengeError('NETWORK_ERROR'))
+      .mockResolvedValue(makeBoard());
+    renderChallenges(fakeChallengeApi({ getBoard }));
+    expect(await screen.findByRole('heading', { name: 'Can’t open the challenges' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'The 80/20 Split That Isn’t' })).toBeInTheDocument();
+    expect(getBoard).toHaveBeenCalledTimes(2);
+  });
+
+  it('the timer counts down every second between server checks', async () => {
+    vi.useFakeTimers();
+    // The first check answers; later checks stay pending (polls never overlap), so only the
+    // local countdown moves the clock.
+    const getBoard = vi
+      .fn<ChallengeApi['getBoard']>()
+      .mockResolvedValueOnce(makeBoard({ secondsRemaining: 120 }))
+      .mockReturnValue(new Promise<Board>(() => {}));
+    renderChallenges(fakeChallengeApi({ getBoard }));
+    await flush();
+    expect(screen.getByRole('timer')).toHaveTextContent('2:00');
+    await advance(1000);
+    expect(screen.getByRole('timer')).toHaveTextContent('1:59');
+    await advance(2000);
+    expect(screen.getByRole('timer')).toHaveTextContent('1:57');
+  });
+
+  it('a teammate’s wrong answer (seen by polling) flashes −15 s on this screen', async () => {
+    vi.useFakeTimers();
+    const boards = [
+      makeBoard({ deadline: '2026-12-02T20:02:00Z', secondsRemaining: 100 }),
+      makeBoard({ deadline: '2026-12-02T20:01:45Z', secondsRemaining: 84 }), // someone else's −15 s
+    ];
+    const getBoard = vi.fn(async () => boards.shift() ?? makeBoard({ deadline: '2026-12-02T20:01:45Z', secondsRemaining: 84 }));
+    renderEmbedded(fakeChallengeApi({ getBoard }));
+    await flush();
+    expect(screen.queryByText('−15 s: a wrong answer cost the team time.')).not.toBeInTheDocument();
+    await advance(1000);
+    expect(screen.getByText('−15 s: a wrong answer cost the team time.')).toBeInTheDocument();
+    await advance(3000); // the notice goes away again
+    expect(screen.queryByText('−15 s: a wrong answer cost the team time.')).not.toBeInTheDocument();
+  });
+
+  it('no penalty flash when a new round starts', async () => {
+    vi.useFakeTimers();
+    const boards = [
+      makeBoard({ round: 1, deadline: '2026-12-02T20:02:00Z', secondsRemaining: 5 }),
+      makeBoard({ round: 1, phase: 'DISCUSSION', deadline: null, secondsRemaining: 0, challenges: [] }),
+      makeBoard({ round: 2, deadline: '2026-12-02T20:06:00Z', secondsRemaining: 120 }),
+    ];
+    const last = boards[2]!;
+    const getBoard = vi.fn(async () => boards.shift() ?? last);
+    renderEmbedded(fakeChallengeApi({ getBoard }));
+    await flush();
+    await advance(1000); // round 1 closes
+    await advance(2000); // round 2 opens with a new (later) deadline
+    expect(getBoard).toHaveBeenCalledTimes(3);
+    expect(screen.queryByText('−15 s: a wrong answer cost the team time.')).not.toBeInTheDocument();
   });
 });

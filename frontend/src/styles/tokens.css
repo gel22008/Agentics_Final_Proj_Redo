@@ -32,9 +32,15 @@
   --text-code: clamp(2.25rem, 1.4rem + 5vw, 3.75rem);
   --weight-regular: 400;
   --weight-medium: 500;
+  --weight-semibold: 600;
   --weight-bold: 700;
+  --weight-heavy: 800; /* JetBrains Mono only: display headline */
   --leading-tight: 1.2;
+  --leading-snug: 1.35;
   --leading-normal: 1.5;
+  --leading-relaxed: 1.6;
+  --tracking-tight: -0.02em; /* large Space Grotesk headings */
+  --tracking-wide: 0.12em; /* mono eyebrows and labels */
 
   /* ---- Spacing (4px base) ---- */
   --space-1: 0.25rem;
@@ -77,5 +83,37 @@
   :root {
     --duration-fast: 0ms;
     --duration-base: 0ms;
+  }
+}
+
+/*
+ * Game UI extensions (landing + lobby). Added on top of the base tokens above.
+ */
+:root {
+  --color-coral-glow: rgb(255 90 60 / 0.45);
+  --color-cyan-glow: rgb(61 213 224 / 0.35);
+  --color-door-frame: #2a2e45;
+  --color-doorway: #090a12;
+  --shadow-glow-coral: 0 0 1.5rem var(--color-coral-glow);
+  --shadow-glow-cyan: 0 0 1.25rem var(--color-cyan-glow);
+
+  --font-display: var(--font-mono);
+  --text-display: clamp(2rem, 1.2rem + 4vw, 4.5rem);
+  --text-eyebrow: clamp(0.75rem, 0.72rem + 0.15vw, 0.8125rem);
+
+  --content-wide: 72rem;
+  --duration-slow: 400ms;
+  --duration-door: 700ms;
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --z-overlay: 100;
+
+  /* Brighter hex layer used behind the landing hero (moves with the pointer). */
+  --pattern-hex-bright: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100' viewBox='0 0 56 100'%3E%3Cpath d='M28 66L0 50V16L28 0l28 16v34L28 66zm0 0v34' fill='none' stroke='%233dd5e0' stroke-opacity='0.14' stroke-width='1'/%3E%3C/svg%3E");
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-slow: 0ms;
+    --duration-door: 0ms;
   }
 }

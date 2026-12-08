@@ -148,10 +148,9 @@ export function createHttpChallengeApi(baseUrl: string, fetchImpl: typeof fetch 
     async getBoard(code, token) {
       return toBoard(await request<BoardWire>(`${seg(code)}/challenges`, token));
     },
-    async submitAnswer(code, token, challengeId, answer) {
-      return toAnswerResult(
-        await request<AnswerWire>(`${seg(code)}/answers`, token, { challenge_id: challengeId, answer }),
-      );
+    async submitAnswer(code, token, challengeId, answer, round) {
+      const body = round === undefined ? { challenge_id: challengeId, answer } : { challenge_id: challengeId, answer, round };
+      return toAnswerResult(await request<AnswerWire>(`${seg(code)}/answers`, token, body));
     },
   };
 }

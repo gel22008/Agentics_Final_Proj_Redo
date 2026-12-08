@@ -14,10 +14,8 @@ export const GENERATED_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 /** Uppercase letters except I and O, digits 2–9. */
 const VALID_CODE = /^[A-HJ-NP-Z2-9]{6}$/;
 
-export const NAME_MIN = 2;
-export const NAME_MAX = 16;
-/** Letters and numbers in any script, plus spaces, hyphens and underscores. */
-const VALID_NAME_CHARS = /^[\p{L}\p{N} _-]+$/u;
+export const NAME_MAX = 40;
+const INVALID_NAME_CHARS = /\p{C}/u;
 
 /** Uppercase and strip spaces/dashes, so "abc-234" or "ABC 234" becomes "ABC234". */
 export function normalizeCode(input: string): string {
@@ -33,14 +31,15 @@ export function validateCode(code: string): string | null {
 }
 
 export function normalizeName(input: string): string {
-  return input.trim();
+  // Match Python str.strip, including ASCII information separators and NEL.
+  return input.replace(/^[\p{White_Space}\u001c-\u001f]+|[\p{White_Space}\u001c-\u001f]+$/gu, '');
 }
 
 /** Returns an error message, or null if the (already normalized) name is valid. */
 export function validateName(name: string): string | null {
   const length = [...name].length;
   if (length === 0) return 'Enter a name so other players know who you are.';
-  if (length < NAME_MIN || length > NAME_MAX) return `Names must be ${NAME_MIN}–${NAME_MAX} characters long.`;
-  if (!VALID_NAME_CHARS.test(name)) return 'Names can only use letters, numbers, spaces, - and _.';
+  if (length > NAME_MAX) return `Names must be 1–${NAME_MAX} characters long.`;
+  if (INVALID_NAME_CHARS.test(name)) return 'Names cannot contain control or invisible formatting characters.';
   return null;
 }

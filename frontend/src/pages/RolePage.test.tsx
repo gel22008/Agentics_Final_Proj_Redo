@@ -74,7 +74,7 @@ describe('RolePage', () => {
   it('clears an invalid seat when returning home after authorization fails', async () => {
     renderApp(PATH, fakeApi({ getPrivateState: async () => { throw new ApiError('UNAUTHORIZED'); } }), SEAT);
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Back to home' }));
-    expect(await screen.findByRole('heading', { name: 'Escape the system. Find the mafia.' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Escape the System' })).toBeInTheDocument();
     expect(window.sessionStorage.getItem('codemafia.seat')).toBeNull();
   });
 });

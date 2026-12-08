@@ -1,0 +1,1045 @@
+/*
+ * Game visuals added on top of the base styles: landing page, EXIT door,
+ * lobby motion, unlock overlay and the round phase track.
+ * Every decorative animation lives inside a `no-preference` block, so with
+ * prefers-reduced-motion the static styles are the calm fallback.
+ */
+
+.eyebrow {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-eyebrow);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  color: var(--color-cyan);
+  text-wrap: balance;
+}
+
+/* ---- Phase track: the five phases of a round, current one highlighted ---- */
+
+.phase-track {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.phase-track__step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.phase-track__num {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-cyan);
+}
+
+.phase-track__name {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.phase-track__step--done {
+  opacity: 0.55;
+}
+
+.phase-track__step--done .phase-track__num::after {
+  content: ' ✓';
+}
+
+.phase-track__step--current {
+  border-color: var(--color-coral);
+}
+
+.phase-track__step--current .phase-track__num {
+  color: var(--color-coral);
+}
+
+.phase-track__step--next {
+  color: var(--color-text-muted);
+}
+
+/* Narrow phones: only the current phase is named (the others stay readable to screen readers). */
+@media (max-width: 29.99rem) {
+  .phase-track {
+    display: flex;
+  }
+
+  .phase-track__step {
+    flex: 1 1 0;
+  }
+
+  .phase-track__step--current {
+    flex-grow: 3;
+  }
+
+  .phase-track__step:not(.phase-track__step--current) .phase-track__name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
+
+/* =========================== EXIT door =========================== */
+
+.exit-door {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+  width: 18em;
+  font-size: 10px; /* every size inside is in em, so font-size scales the whole door */
+}
+
+/* Coral halo behind the door. */
+.exit-door::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 55%;
+  z-index: -1;
+  width: 36em;
+  height: 42em;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, rgb(255 90 60 / 0.32), transparent);
+  pointer-events: none;
+  opacity: 0.8;
+}
+
+.exit-door__sign {
+  margin-bottom: 0.5em;
+  padding: 0.22em 0.3em 0.22em 0.55em;
+  font-family: var(--font-mono);
+  font-size: 2.6em;
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  letter-spacing: 0.25em;
+  color: var(--color-coral);
+  border: 0.08em solid currentColor;
+  border-radius: 0.15em;
+  text-shadow: 0 0 0.4em var(--color-coral-glow);
+  box-shadow:
+    0 0 0.6em var(--color-coral-glow),
+    inset 0 0 0.4em var(--color-coral-glow);
+}
+
+.exit-door__frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 18 / 27;
+  background: var(--color-doorway);
+  border: 0.9em solid var(--color-door-frame);
+  border-bottom: 0;
+  border-radius: 0.8em 0.8em 0 0;
+  perspective: 70em;
+}
+
+/* "Outside": light that floods in as the door opens. */
+.exit-door__light {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #fff6e8 0%, #a5f3f8 35%, rgb(61 213 224 / 0.35) 70%, transparent);
+  opacity: 0.12;
+  transition: opacity var(--duration-door) var(--ease-out);
+}
+
+.exit-door__panel {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  border-radius: 0.3em 0.3em 0 0;
+  background: linear-gradient(165deg, #ff8065 0%, var(--color-coral) 45%, #e2452b 100%);
+  /* Cyan light leaking through the gap on the latch side. */
+  box-shadow:
+    inset 0 0 0 0.25em rgb(0 0 0 / 0.08),
+    0.15em 0 0.9em rgb(61 213 224 / 0.55);
+  transition: transform var(--duration-door) var(--ease-out);
+}
+
+/* Recessed door panels. */
+.exit-door__panel::before,
+.exit-door__panel::after {
+  content: '';
+  position: absolute;
+  left: 15%;
+  right: 15%;
+  height: 36%;
+  border: 0.25em solid rgb(0 0 0 / 0.12);
+  border-radius: 0.3em;
+}
+
+.exit-door__panel::before {
+  top: 8%;
+}
+
+.exit-door__panel::after {
+  bottom: 8%;
+}
+
+.exit-door__handle {
+  position: absolute;
+  right: 8%;
+  top: 50%;
+  width: 1.3em;
+  height: 4.4em;
+  transform: translateY(-50%);
+  border-radius: 0.65em;
+  background: var(--color-cyan);
+  box-shadow:
+    0 0 1.2em var(--color-cyan-glow),
+    0 0 0.3em var(--color-cyan);
+}
+
+.exit-door__floor {
+  width: 130%;
+  height: 1.6em;
+  margin-top: -0.2em;
+  background: radial-gradient(closest-side, rgb(255 90 60 / 0.5), transparent);
+}
+
+.exit-door__locks {
+  display: none;
+}
+
+/* Light state (works with reduced motion too: no movement, just light). */
+.exit-door[data-state='ajar'] .exit-door__light {
+  opacity: 0.55;
+}
+
+.exit-door[data-state='open'] .exit-door__light {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .exit-door::before {
+    animation: door-pulse 3.2s ease-in-out infinite alternate;
+  }
+
+  .exit-door__sign {
+    animation: sign-flicker 7s linear infinite;
+  }
+
+  .exit-door[data-state='ajar'] .exit-door__panel,
+  .exit-door[data-state='closed']:hover .exit-door__panel,
+  .hero:has(.console .button:is(:hover, :focus-visible)) .exit-door[data-state='closed'] .exit-door__panel {
+    transform: rotateY(-28deg);
+  }
+
+  .exit-door[data-state='closed']:hover .exit-door__light,
+  .hero:has(.console .button:is(:hover, :focus-visible)) .exit-door[data-state='closed'] .exit-door__light {
+    opacity: 0.55;
+  }
+
+  .exit-door[data-state='open'] .exit-door__panel {
+    transform: rotateY(-70deg);
+  }
+}
+
+@keyframes door-pulse {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sign-flicker {
+  0%,
+  41%,
+  43%,
+  45%,
+  78%,
+  80%,
+  100% {
+    opacity: 1;
+  }
+  42%,
+  44% {
+    opacity: 0.35;
+  }
+  79% {
+    opacity: 0.6;
+  }
+}
+
+/* =========================== Landing =========================== */
+
+.landing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding-bottom: var(--space-6);
+}
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: var(--space-4);
+  grid-template-areas:
+    'intro'
+    'pitch'
+    'console';
+}
+
+/* Brighter hex layer that drifts against the pointer (see HomePage). */
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: -3rem -2rem;
+  z-index: -1;
+  background-image: var(--pattern-hex-bright);
+  mask-image: radial-gradient(ellipse 65% 70% at 72% 45%, #000 15%, transparent 70%);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero::before {
+    transform: translate3d(calc(var(--px, 0) * -24px), calc(var(--py, 0) * -24px), 0);
+    transition: transform 250ms ease-out;
+  }
+}
+
+.hero__intro {
+  grid-area: intro;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.hero__door {
+  font-size: 3.6px;
+}
+
+.hero__headline {
+  min-width: 0;
+}
+
+.hero__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  font-weight: var(--weight-heavy);
+  line-height: 1.02;
+  letter-spacing: 0; /* mono + typing effect rely on exact 1ch widths */
+  text-transform: uppercase;
+}
+
+/* Typing effect: each line is clipped to N characters wide (mono), so the text is always in the DOM. */
+.type-line {
+  display: block;
+  width: calc(var(--n) * 1ch + 0.15em);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.type-line--last {
+  color: var(--color-coral);
+  /* drop-shadow (not text-shadow) so the glow isn't clipped by the typing overflow. */
+  filter: drop-shadow(0 0 0.25em rgb(255 90 60 / 0.45));
+  border-right: 0.08em solid var(--color-cyan);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .type-line {
+    animation: type-in calc(var(--n) * 55ms) steps(var(--n), end) var(--d) both;
+  }
+
+  .type-line--last {
+    animation:
+      type-in calc(var(--n) * 55ms) steps(var(--n), end) var(--d) both,
+      caret-blink 1s step-end infinite;
+  }
+}
+
+@keyframes type-in {
+  from {
+    width: 0;
+  }
+}
+
+@keyframes caret-blink {
+  50% {
+    border-right-color: transparent;
+  }
+}
+
+.hero__pitch {
+  grid-area: pitch;
+  margin: 0;
+  text-wrap: balance;
+  max-width: 34rem;
+  font-size: var(--text-lg);
+  color: var(--color-text-muted);
+}
+
+.hero__pitch strong {
+  color: var(--color-coral);
+}
+
+/* ---- Console (create / join) ---- */
+
+.console {
+  grid-area: console;
+  max-width: 34rem;
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 1.5rem 3rem rgb(0 0 0 / 0.35),
+    0 0 0 1px rgb(61 213 224 / 0.06);
+  backdrop-filter: blur(6px);
+}
+
+.console__bar {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.console__bar span {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--color-border-strong);
+}
+
+.console__bar span:first-child {
+  background: var(--color-coral);
+}
+
+.console__bar span:nth-child(2) {
+  background: var(--color-cyan);
+}
+
+.console__bar code {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.console__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.console__create .button {
+  width: 100%;
+}
+
+.console__create .form-error,
+.console__join .form-error {
+  margin-top: var(--space-2);
+}
+
+.console__divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.console__divider::before,
+.console__divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--color-border);
+}
+
+.console__join-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: start;
+}
+
+/* Line the button up with the input, below the label (label line-height + field gap). */
+.console__join-row > .button {
+  margin-top: calc(var(--text-base) * var(--leading-normal) + var(--space-1));
+}
+
+/* Tablet: bigger door beside the headline. */
+@media (min-width: 48rem) {
+  .hero__door {
+    font-size: 6px;
+  }
+}
+
+/* Desktop: copy + console on the left, door on the right. */
+@media (min-width: 64rem) {
+  .hero {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    grid-template-areas:
+      'intro door'
+      'pitch door'
+      'console door';
+    column-gap: var(--space-7);
+    row-gap: var(--space-5);
+  }
+
+  .hero__intro {
+    display: contents;
+  }
+
+  .hero__headline {
+    grid-area: intro;
+  }
+
+  .hero__door {
+    grid-area: door;
+    align-self: center;
+    justify-self: center;
+    font-size: 13px;
+  }
+}
+
+/* ---- Sections ---- */
+
+.landing-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.landing-section h2 {
+  margin: 0;
+  font-size: var(--text-2xl);
+}
+
+.landing-section__lede {
+  max-width: 40rem;
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+/* ---- Phase loop ---- */
+
+.phase-loop__list {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 30rem) {
+  .phase-loop__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 64rem) {
+  .phase-loop__list {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .phase:not(:last-child)::after {
+    content: '→';
+    position: absolute;
+    top: 50%;
+    right: calc(var(--space-3) / -2);
+    z-index: 1;
+    transform: translate(50%, -50%);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+}
+
+.phase {
+  position: relative;
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.phase__step {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-cyan);
+}
+
+.phase__name {
+  margin: var(--space-1) 0;
+  font-size: var(--text-lg);
+}
+
+.phase__text {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  color: var(--color-text-muted);
+}
+
+.phase-loop__repeat {
+  margin: var(--space-3) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-cyan);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .phase {
+    animation: phase-active 8s ease-in-out infinite;
+    animation-delay: calc(var(--i) * 1.6s);
+  }
+}
+
+@keyframes phase-active {
+  0%,
+  24%,
+  100% {
+    border-color: var(--color-border);
+    box-shadow: none;
+    transform: none;
+  }
+  4%,
+  18% {
+    border-color: var(--color-coral);
+    box-shadow: var(--shadow-glow-coral);
+    transform: translateY(-4px);
+  }
+}
+
+/* ---- Role cards ---- */
+
+.role-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 64rem) {
+  .role-cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.role-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  perspective: 1000px;
+}
+
+/* Both faces share one grid cell, so the card is as tall as its longest face. */
+.role-card__inner {
+  display: grid;
+  flex: 1;
+  transform-style: preserve-3d;
+}
+
+.role-card__face {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 11rem;
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  backface-visibility: hidden;
+}
+
+.role-card__back {
+  background: var(--color-surface-raised);
+  border-color: rgb(61 213 224 / 0.4);
+}
+
+.role-card__tag {
+  align-self: flex-start;
+  margin-bottom: auto;
+  padding: 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  border-radius: var(--radius-sm);
+  background: var(--color-cyan);
+  color: var(--color-on-accent);
+}
+
+.role-card__name {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.role-card__tagline,
+.role-card__mission {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  color: var(--color-text-muted);
+}
+
+.role-card__mission {
+  color: var(--color-text);
+}
+
+.role-card--mafia .role-card__tag {
+  background: var(--color-coral);
+}
+
+.role-card--mafia .role-card__front {
+  background: repeating-linear-gradient(-45deg, var(--color-surface) 0 12px, #1d1f30 12px 24px);
+}
+
+.role-card--mafia .role-card__back {
+  border-color: var(--color-coral);
+  box-shadow: inset 0 0 2rem rgb(255 90 60 / 0.15);
+}
+
+.role-card--mafia .role-card__back .role-card__name {
+  color: var(--color-coral);
+}
+
+.role-card__toggle {
+  align-self: flex-start;
+  min-height: 2.75rem;
+  padding: 0 var(--space-4);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  color: var(--color-cyan);
+  background: transparent;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.role-card__toggle:hover {
+  border-color: var(--color-cyan);
+}
+
+/* Reduced motion (default): faces swap with no movement. */
+.role-card__back {
+  visibility: hidden;
+}
+
+.role-card[data-flipped] .role-card__back {
+  visibility: visible;
+}
+
+.role-card[data-flipped] .role-card__front {
+  visibility: hidden;
+}
+
+@media (hover: hover) {
+  .role-card:not(.role-card--mafia):hover .role-card__back {
+    visibility: visible;
+  }
+
+  .role-card:not(.role-card--mafia):hover .role-card__front {
+    visibility: hidden;
+  }
+}
+
+/* With motion: a real 3D flip. */
+@media (prefers-reduced-motion: no-preference) {
+  .role-card__inner {
+    transition: transform 600ms var(--ease-out);
+  }
+
+  .role-card__face,
+  .role-card[data-flipped] .role-card__front {
+    visibility: visible;
+  }
+
+  .role-card__back {
+    visibility: visible;
+    transform: rotateY(180deg);
+  }
+
+  .role-card[data-flipped] .role-card__inner {
+    transform: rotateY(180deg);
+  }
+
+  .role-card--mafia[data-flipped] .role-card__back {
+    animation: glitch 600ms steps(2, end) 200ms;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .role-card:not(.role-card--mafia):hover .role-card__inner {
+    transform: rotateY(180deg);
+  }
+
+  .role-card:not(.role-card--mafia):hover .role-card__front {
+    visibility: visible;
+  }
+}
+
+@keyframes glitch {
+  0% {
+    clip-path: inset(10% 0 60% 0);
+    translate: -4px 0;
+  }
+  25% {
+    clip-path: inset(55% 0 20% 0);
+    translate: 4px 0;
+  }
+  50% {
+    clip-path: inset(30% 0 40% 0);
+    translate: -2px 0;
+  }
+  75% {
+    clip-path: inset(0 0 80% 0);
+    translate: 2px 0;
+  }
+  100% {
+    clip-path: inset(0);
+    translate: 0;
+  }
+}
+
+/* ---- Win conditions ---- */
+
+.win-grid {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+@media (min-width: 48rem) {
+  .win-grid {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+  }
+}
+
+.win-card {
+  height: 100%;
+  padding: var(--space-5);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-top: 3px solid var(--color-cyan);
+  border-radius: var(--radius-lg);
+}
+
+.win-card--mafia {
+  border-top-color: var(--color-coral);
+}
+
+.win-card h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xl);
+}
+
+.win-card ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.win-card__eyebrow {
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.win-grid__vs {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+/* =========================== Lobby =========================== */
+
+.code-char {
+  display: inline-block;
+  color: var(--color-text-muted);
+}
+
+.code-char--locked {
+  color: var(--color-cyan);
+  text-shadow: 0 0 0.4em var(--color-cyan-glow);
+}
+
+.lobby__code {
+  box-shadow: inset 0 0 3rem rgb(61 213 224 / 0.05);
+}
+
+.lobby__count-text {
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .slot--filled {
+    animation: slot-pop 560ms var(--ease-spring) both;
+    animation-delay: calc(var(--i, 0) * 70ms);
+  }
+
+  .slot--empty {
+    animation: slot-breathe 2.4s ease-in-out infinite;
+  }
+
+  .lobby__count-text {
+    animation: count-bump 380ms var(--ease-spring);
+  }
+}
+
+@keyframes slot-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.03);
+    border-color: var(--color-cyan);
+    box-shadow: 0 0 1.5rem var(--color-cyan-glow);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes slot-breathe {
+  0%,
+  100% {
+    border-color: var(--color-border-strong);
+    opacity: 0.7;
+  }
+  50% {
+    border-color: rgb(61 213 224 / 0.5);
+    opacity: 1;
+  }
+}
+
+@keyframes count-bump {
+  from {
+    transform: scale(1.2);
+    color: var(--color-cyan);
+  }
+}
+
+/* ---- Unlock overlay (only rendered when motion is allowed) ---- */
+
+.unlock-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-5);
+  padding: var(--gutter);
+  background: rgb(17 19 31 / 0.94);
+  backdrop-filter: blur(4px);
+  animation: fade-in 200ms ease-out both;
+}
+
+.unlock-overlay .exit-door {
+  font-size: clamp(7px, 2.4vw, 11px);
+}
+
+.unlock-overlay__text {
+  margin: 0;
+  font-size: var(--text-lg);
+  text-align: center;
+}
+
+.unlock-overlay__mono {
+  display: block;
+  font-family: var(--font-mono);
+  color: var(--color-cyan);
+}
+
+.exit-door--unlocking .exit-door__locks {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3em;
+  pointer-events: none;
+}
+
+.exit-door--unlocking .exit-door__locks span {
+  height: 1.2em;
+  margin: 0 -1.6em;
+  border-radius: 0.3em;
+  background: repeating-linear-gradient(45deg, var(--color-cyan) 0 0.8em, var(--color-bg) 0.8em 1.6em);
+  box-shadow: 0 0 1em var(--color-cyan-glow);
+  animation: lock-out-left calc(var(--unlock-ms) * 0.35) var(--ease-out) 150ms forwards;
+}
+
+.exit-door--unlocking .exit-door__locks span:last-child {
+  animation-name: lock-out-right;
+}
+
+.exit-door--unlocking .exit-door__panel {
+  animation: door-swing calc(var(--unlock-ms) * 0.45) var(--ease-out) calc(var(--unlock-ms) * 0.45) forwards;
+}
+
+.exit-door--unlocking .exit-door__light {
+  animation: light-flood calc(var(--unlock-ms) * 0.45) ease-in calc(var(--unlock-ms) * 0.45) forwards;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes lock-out-left {
+  to {
+    transform: translateX(-130%);
+    opacity: 0;
+  }
+}
+
+@keyframes lock-out-right {
+  to {
+    transform: translateX(130%);
+    opacity: 0;
+  }
+}
+
+@keyframes door-swing {
+  to {
+    transform: rotateY(-75deg);
+  }
+}
+
+@keyframes light-flood {
+  to {
+    opacity: 1;
+  }
+}
+

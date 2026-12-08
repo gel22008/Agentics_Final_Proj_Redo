@@ -1,10 +1,10 @@
 import { render } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { vi } from 'vitest';
-import { App, ROUTER_FUTURE } from '../App';
+import { App } from '../App';
 import { ApiProvider } from '../api/ApiProvider';
 import { ApiError } from '../api/errors';
-import type { ChallengeBoard, GameApi, Room } from '../api/types';
+import type { ChallengeBoard, GameApi, GameSnapshot, Room } from '../api/types';
 import { SessionProvider } from '../session/SessionProvider';
 import type { Seat } from '../session/SessionProvider';
 
@@ -23,7 +23,7 @@ export function renderApp(path: string, api: GameApi, seat?: Seat) {
   return render(
     <ApiProvider api={api}>
       <SessionProvider>
-        <MemoryRouter initialEntries={[path]} future={ROUTER_FUTURE}>
+        <MemoryRouter initialEntries={[path]}>
           <App />
           <LocationProbe />
         </MemoryRouter>
@@ -44,6 +44,10 @@ export function fakeApi(overrides: Partial<GameApi> = {}): GameApi {
     startGame: vi.fn(overrides.startGame ?? unexpected),
     getChallenges: vi.fn(overrides.getChallenges ?? unexpected),
     submitAnswer: vi.fn(overrides.submitAnswer ?? unexpected),
+    getGame: vi.fn(overrides.getGame ?? unexpected),
+    castVote: vi.fn(overrides.castVote ?? unexpected),
+    sabotage: vi.fn(overrides.sabotage ?? unexpected),
+    getResults: vi.fn(overrides.getResults ?? unexpected),
   };
 }
 
@@ -90,6 +94,30 @@ export function makeBoard(overrides: Partial<ChallengeBoard> = {}): ChallengeBoa
       { id: 'CM02', type: 'ESCAPE', prompt: 'Decode KHOOR.', status: 'OPEN', attemptsLeft: 3 },
     ],
     winner: null,
+    ...overrides,
+  };
+}
+
+/** A synchronized game snapshot for SEAT (p1, Alice, host) in round 1. */
+export function makeGame(overrides: Partial<GameSnapshot> = {}): GameSnapshot {
+  const names = ['Alice', 'Bob', 'Cara', 'Dev'];
+  return {
+    roomCode: 'ABC234',
+    stateVersion: 1,
+    phase: 'SABOTAGE',
+    round: 1,
+    finalRound: 5,
+    phaseDeadline: '2026-11-30T18:00:15+00:00',
+    secondsRemaining: 15,
+    solvedCount: 0,
+    escapeTarget: 8,
+    me: { id: 'p1', name: 'Alice', isHost: true, isActive: true, role: 'DETECTIVE' },
+    players: names.map((name, i) => ({ id: `p${i + 1}`, name, isHost: i === 0, isActive: true, connected: true })),
+    voting: null,
+    sabotage: null,
+    effects: { timeReduced: false, clueHiddenUntil: null },
+    lastRound: null,
+    result: null,
     ...overrides,
   };
 }

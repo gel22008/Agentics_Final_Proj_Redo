@@ -84,6 +84,14 @@ describe('createHttpChallengeApi', () => {
     expect(result).toMatchObject({ correct: false, penaltySeconds: 15, triesLeft: 1 });
   });
 
+  it('sends the round the screen shows, when given', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(409, { error: { code: 'STALE_STATE' } }));
+    const api = createHttpChallengeApi('http://x', fetchImpl as unknown as typeof fetch);
+    const err = await api.submitAnswer('ABC234', 'tok', 'id-1', 'B', 2).catch((e: unknown) => e);
+    expect(JSON.parse(fetchImpl.mock.calls[0]![1].body)).toEqual({ challenge_id: 'id-1', answer: 'B', round: 2 });
+    expect((err as ChallengeError).code).toBe('STALE_STATE');
+  });
+
   it('turns server errors into friendly ChallengeErrors', async () => {
     const fetchImpl = vi
       .fn()

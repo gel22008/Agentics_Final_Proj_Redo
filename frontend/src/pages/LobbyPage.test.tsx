@@ -1,9 +1,11 @@
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/errors';
 import type { Room } from '../api/types';
+import { setReducedMotion } from '../test/matchMedia';
 import { SEAT, fakeApi, makeRoom, renderApp } from '../test/renderApp';
+import { UNLOCK_MS } from './LobbyPage';
 
 const LOBBY = '/room/ABC234';
 const NON_HOST_SEAT = { ...SEAT, playerId: 'p2', playerName: 'Bob', playerToken: 'token-p2' };
@@ -90,6 +92,11 @@ describe('LobbyPage', () => {
     expect(await screen.findByRole('heading', { name: 'Your role' })).toBeInTheDocument();
   });
 
+  it('a finished game goes to the results instead of showing an old lobby', async () => {
+    renderApp(LOBBY, fakeApi({ getRoom: async () => makeRoom(4, { status: 'finished' }) }), SEAT);
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/room/ABC234/result'));
+  });
+
   it('error state: shows the message and "Try again" reloads the room', async () => {
     const getRoom = vi
       .fn<(code: string, token: string) => Promise<Room>>()
@@ -167,5 +174,62 @@ describe('LobbyPage', () => {
     expect(screen.getByLabelText('Room code')).toHaveValue('');
     expect(api.leaveRoom).toHaveBeenCalledWith('ABC234', 'token-p1');
     expect(window.sessionStorage.getItem('codemafia.seat')).toBeNull();
+  });
+
+  describe('with motion allowed', () => {
+    it('host: holds everyone on the unlock animation, then goes to the role screen', async () => {
+      setReducedMotion(false);
+      vi.useFakeTimers();
+      const api = fakeApi({
+        getRoom: async () => makeRoom(4),
+        startGame: async () => ({ roomCode: 'ABC234', status: 'in_progress' as const }),
+      });
+      renderApp(LOBBY, api, SEAT);
+      await advance();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Start game' }));
+      await advance();
+      expect(screen.getByText(/door unlocking/i)).toBeInTheDocument();
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/room\/ABC234$/);
+
+      await advance(UNLOCK_MS - 100);
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/room\/ABC234$/);
+
+      await advance(100);
+      expect(screen.getByTestId('location')).toHaveTextContent('/room/ABC234/role');
+    });
+
+    it('non-host: sees the unlock animation when polling reports the game started', async () => {
+      setReducedMotion(false);
+      vi.useFakeTimers();
+      const getRoom = vi
+        .fn<(code: string, token: string) => Promise<Room>>()
+        .mockResolvedValueOnce(makeRoom(4))
+        .mockResolvedValue(makeRoom(4, { status: 'in_progress' }));
+      renderApp(LOBBY, fakeApi({ getRoom }), NON_HOST_SEAT);
+      await advance();
+      expect(screen.queryByText(/door unlocking/i)).not.toBeInTheDocument();
+
+      await advance(2000);
+      expect(screen.getByText(/door unlocking/i)).toBeInTheDocument();
+      await advance(UNLOCK_MS);
+      expect(screen.getByTestId('location')).toHaveTextContent('/room/ABC234/role');
+    });
+
+    it('room code scrambles visually but screen readers and e2e get the real code at once', async () => {
+      setReducedMotion(false);
+      vi.useFakeTimers();
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      renderApp(LOBBY, fakeApi({ getRoom: async () => makeRoom(1) }), SEAT);
+      await advance();
+
+      const codeEl = document.querySelector('.lobby__code-display')!;
+      // The e2e tests read .lobby__code-value; it must be exactly the code, even mid-scramble.
+      expect(codeEl.querySelector('.lobby__code-value')!.textContent).toBe('ABC234');
+      expect(codeEl.querySelector('[aria-hidden="true"]')!.textContent).not.toBe('ABC234');
+
+      await advance(1000);
+      expect(codeEl.querySelector('[aria-hidden="true"]')!.textContent).toBe('ABC234');
+    });
   });
 });

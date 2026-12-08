@@ -180,6 +180,7 @@ describe('httpApi challenges', () => {
       deadline: '2026-11-19T18:30:00+00:00',
       secondsRemaining: 87,
       challenges: [{ id: 'CM01', type: 'CODING', prompt: 'Predict the output', status: 'OPEN', attemptsLeft: 3 }],
+      clueHiddenUntil: null,
       winner: null,
     });
   });
@@ -233,5 +234,74 @@ describe('httpApi challenges', () => {
     const err = await api.submitAnswer('AB7K9Q', 't', 'CM01', 'x').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect(err).toMatchObject({ code: wireCode, status });
+  });
+
+  describe('round engine endpoints', () => {
+    const snapshotWire = {
+      room_code: 'AB7K9Q',
+      state_version: 7,
+      phase: 'VOTING',
+      round: 3,
+      final_round: 5,
+      phase_started_at: '2026-11-30T18:00:00+00:00',
+      phase_deadline: '2026-11-30T18:00:30+00:00',
+      seconds_remaining: 30,
+      server_time: '2026-11-30T18:00:00+00:00',
+      solved_count: 4,
+      escape_target: 8,
+      me: { player_id: 'p1', display_name: 'Alice', is_host: true, is_active: true, role: 'HACKER' },
+      players: [{ player_id: 'p1', display_name: 'Alice', is_host: true, is_active: true, connected: true }],
+      voting: { votes_cast: 1, eligible_voters: 4, has_voted: true, my_vote: 'p2', can_eliminate: true, threshold: 3 },
+      sabotage: null,
+      effects: { time_reduced: false, clue_hidden_until: null },
+      last_round: { round: 2, votes_cast: 4, eliminated_player_id: null, elimination_round: false },
+      result: null,
+    };
+
+    it('getGame maps the synchronized snapshot', async () => {
+      const { api, lastCall } = setup(jsonResponse(200, snapshotWire));
+      const game = await api.getGame('AB7K9Q', 'secret-token');
+      expect(lastCall().url).toBe('http://api.test/api/sessions/AB7K9Q/game');
+      expect(lastCall().headers.Authorization).toBe('Bearer secret-token');
+      expect(game).toMatchObject({
+        stateVersion: 7,
+        phase: 'VOTING',
+        round: 3,
+        me: { id: 'p1', role: 'HACKER', isActive: true },
+        voting: { votesCast: 1, hasVoted: true, myVote: 'p2', threshold: 3 },
+        lastRound: { round: 2, eliminatedPlayerId: null },
+      });
+    });
+
+    it('getGame rejects a snapshot for another room instead of rendering it', async () => {
+      const { api } = setup(jsonResponse(200, { ...snapshotWire, room_code: 'OTHER2' }));
+      await expect(api.getGame('AB7K9Q', 'secret-token')).rejects.toMatchObject({ code: 'UNKNOWN' });
+    });
+
+    it('castVote and sabotage send the round the client is acting in', async () => {
+      const vote = setup(jsonResponse(200, { accepted: true, round: 3, phase: 'VOTING', state_version: 8 }));
+      expect(await vote.api.castVote('AB7K9Q', 't'.repeat(43), 3, 'p2')).toEqual({ round: 3, phase: 'VOTING', stateVersion: 8 });
+      expect(vote.lastCall().url).toBe('http://api.test/api/sessions/AB7K9Q/votes');
+      expect(JSON.parse(vote.lastCall().init.body as string)).toEqual({ round: 3, candidate_player_id: 'p2' });
+
+      const sab = setup(jsonResponse(200, { accepted: true, round: 2, action: 'HIDE_CLUE', remaining_sabotages: 1, state_version: 4 }));
+      expect(await sab.api.sabotage('AB7K9Q', 't', 2, 'HIDE_CLUE')).toMatchObject({ remainingSabotages: 1 });
+      expect(JSON.parse(sab.lastCall().init.body as string)).toEqual({ round: 2, action: 'HIDE_CLUE' });
+    });
+
+    it('maps STALE_STATE conflicts to a known error code', async () => {
+      const { api } = setup(jsonResponse(409, { error: { code: 'STALE_STATE', message: 'x', details: {} } }));
+      await expect(api.castVote('AB7K9Q', 't', 1, 'p2')).rejects.toMatchObject({ code: 'STALE_STATE', status: 409 });
+    });
+
+    it('submitAnswer includes the round only when given', async () => {
+      const answer = {
+        challenge_id: 'CM01', correct: true, solved_count: 1, escape_target: 8, attempts_left: 2,
+        penalty_seconds: 0, deadline: null, seconds_remaining: 10, phase: 'CHALLENGE', winner: null,
+      };
+      const { api, lastCall } = setup(jsonResponse(200, answer));
+      await api.submitAnswer('AB7K9Q', 't', 'CM01', '12', 2);
+      expect(JSON.parse(lastCall().init.body as string)).toEqual({ challenge_id: 'CM01', answer: '12', round: 2 });
+    });
   });
 });

@@ -170,6 +170,12 @@ attempt is saved, so any limit can be added later.
 
 ## 4. Open questions for teammates (not assumed into the database)
 
+> **Status (Dec 8):** most of these were answered later and are kept below as history.
+> - **Sabotage, scores, phase timers:** built in migration 0002 for the team's round engine (`sabotage_actions`, `round_outcomes`, `final_scores`, `sessions.phase_deadline`); timers come from `CODEMAFIA_PHASE_SECONDS`.
+> - **Penalty and attempt limits:** −15 s; shared team tries (2 multiple choice / 3 number, max 1 per player) are the one proposed rule change.
+> - **Self-votes:** the team's round engine rejects them (`INELIGIBLE_CANDIDATE`). The team's own database also has a CHECK for it; this database doesn't yet (optional follow-up).
+> - **"Exactly one of each role":** still not a database trigger; Jiya's session code assigns the four roles when the game starts; the database only guarantees "at most one" of each.
+
 | Owner | Question | What the database does for now |
 |---|---|---|
 | Jiya | "Exactly one of each role" needs a trigger that blocks starting the game unless the room has 4 players + 4 roles. OK to add? | **Not added.** Uniqueness only guarantees "at most one". |

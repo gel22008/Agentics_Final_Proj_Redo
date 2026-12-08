@@ -89,6 +89,15 @@ export type ApiErrorCode =
   | 'ATTEMPT_LIMIT'
   | 'INVALID_ANSWER'
   | 'ROLE_UNAVAILABLE'
+  // Round engine, voting, sabotage and results
+  | 'STALE_STATE'
+  | 'DUPLICATE_VOTE'
+  | 'INELIGIBLE_CANDIDATE'
+  | 'CANDIDATE_NOT_FOUND'
+  | 'MAFIA_ONLY'
+  | 'SABOTAGE_LIMIT'
+  | 'INVALID_SABOTAGE'
+  | 'GAME_NOT_OVER'
   // PROPOSED, not in backend (mock only)
   | 'ROOM_EXPIRED'
   // Client-side
@@ -130,6 +139,8 @@ export interface ChallengeBoard {
   /** Seconds left on the shared timer when the server answered, or null. */
   secondsRemaining: number | null;
   challenges: Challenge[];
+  /** Set while a HIDE_CLUE sabotage masks the escape prompt. */
+  clueHiddenUntil?: string | null;
   winner: Winner | null;
 }
 
@@ -146,6 +157,75 @@ export interface AnswerResult {
   secondsRemaining: number | null;
   phase: GamePhase;
   winner: Winner | null;
+}
+
+export type SabotageAction = 'HIDE_CLUE' | 'REDUCE_TIME';
+export type WinReason = 'ESCAPED' | 'MAFIA_ELIMINATED' | 'MAFIA_PARITY' | 'ROUND_LIMIT';
+
+export interface GamePlayer {
+  id: string;
+  name: string;
+  isHost: boolean;
+  /** False once voted out. */
+  isActive: boolean;
+  /** Polled the server in the last few seconds. Disconnects never pause the game. */
+  connected: boolean;
+}
+
+/**
+ * The synchronized game state, as this caller may see it (GET /game).
+ * Every browser in the room gets the same phase/round/deadline/version;
+ * only `me.role` and `sabotage` are private to the caller.
+ */
+export interface GameSnapshot {
+  roomCode: string;
+  /** Increases on every server change. The UI never replaces a newer snapshot with an older one. */
+  stateVersion: number;
+  phase: GamePhase;
+  round: number;
+  finalRound: number;
+  phaseDeadline: string | null;
+  secondsRemaining: number | null;
+  solvedCount: number;
+  escapeTarget: number;
+  me: { id: string; name: string; isHost: boolean; isActive: boolean; role: Role };
+  players: GamePlayer[];
+  voting: {
+    votesCast: number;
+    eligibleVoters: number;
+    hasVoted: boolean;
+    myVote: string | null;
+    canEliminate: boolean;
+    threshold: number;
+  } | null;
+  /** Only in the Mafia player's own snapshot. */
+  sabotage: { remaining: number; usedThisRound: SabotageAction | null; canAct: boolean } | null;
+  effects: { timeReduced: boolean; clueHiddenUntil: string | null };
+  lastRound: { round: number; votesCast: number; eliminatedPlayerId: string | null; eliminationRound: boolean } | null;
+  result: { winner: Winner; reason: WinReason } | null;
+}
+
+export interface VoteResult {
+  round: number;
+  phase: GamePhase;
+  stateVersion: number;
+}
+
+export interface SabotageResult {
+  round: number;
+  action: SabotageAction;
+  remainingSabotages: number;
+  stateVersion: number;
+}
+
+export interface MatchResults {
+  winner: Winner;
+  reason: WinReason;
+  solvedCount: number;
+  finalRound: number;
+  completedAt: string;
+  /** Roles are revealed to room members only after GAME_OVER. */
+  players: { id: string; role: Role; score: number }[];
 }
 
 /** Wire error envelope: { "error": { "code", "message", "details" } } */
@@ -167,6 +247,15 @@ export interface GameApi {
   startGame(code: string, token: string): Promise<StartResult>;
   /** Current round's challenges and the team's progress. Never includes answers. */
   getChallenges(code: string, token: string): Promise<ChallengeBoard>;
-  /** Submit one answer. The server checks it; wrong answers cost the team 15 seconds. */
-  submitAnswer(code: string, token: string, challengeId: string, answer: string): Promise<AnswerResult>;
+  /**
+   * Submit one answer. The server checks it; wrong answers cost the team 15 seconds.
+   * `round` is the round this screen shows; the server rejects it (STALE_STATE) if the game moved on.
+   */
+  submitAnswer(code: string, token: string, challengeId: string, answer: string, round?: number): Promise<AnswerResult>;
+  /** Synchronized game state. Polling it also lets the server apply due phase changes. */
+  getGame(code: string, token: string): Promise<GameSnapshot>;
+  castVote(code: string, token: string, round: number, candidateId: string): Promise<VoteResult>;
+  sabotage(code: string, token: string, round: number, action: SabotageAction): Promise<SabotageResult>;
+  /** Final results with every role. Only after GAME_OVER (409 GAME_NOT_OVER before). */
+  getResults(code: string, token: string): Promise<MatchResults>;
 }

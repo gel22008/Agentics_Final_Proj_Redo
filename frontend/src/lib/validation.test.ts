@@ -42,24 +42,22 @@ describe('validateCode', () => {
 });
 
 describe('validateName', () => {
-  it.each(['Al', 'Alice', 'Jiya Gorasiya', 'x_y-z', 'Player 42', 'Ünïcödé', 'Sixteen chars ok'])('accepts %j', (name) => {
+  it.each(['A', 'Alice', 'Jiya Gorasiya', 'x_y-z', 'Player 42', 'Ünïcödé', 'bob!', 'emoji 😀', 'a'.repeat(40)])('accepts %j', (name) => {
     expect(validateName(name)).toBeNull();
   });
 
   it.each([
     ['', /enter a name/i],
-    ['A', /2–16/],
-    ['Seventeen chars!', /only use letters/],
-    ['Seventeen chars x', /2–16/],
-    ['<b>hi</b>', /only use letters/],
-    ['bob!', /only use letters/],
-    ['emoji 😀', /only use letters/],
+    ['a'.repeat(41), /1–40/],
+    ['inter\u0000nal', /control/],
+    ['invisible\u200b', /formatting/],
   ])('rejects %j', (name, message) => {
     expect(validateName(name)).toMatch(message);
   });
 
   it('normalizeName trims surrounding whitespace', () => {
     expect(normalizeName('  Alice  ')).toBe('Alice');
+    expect(normalizeName('\u0085Alice\u001f')).toBe('Alice');
     expect(validateName(normalizeName('  Al  '))).toBeNull();
   });
 });

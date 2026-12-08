@@ -85,7 +85,7 @@ export function ChallengeCardView({ card, board, secondsLeft, roomCode, token, o
     inFlight.current = true;
     setPending(true);
     try {
-      const result = await api.submitAnswer(roomCode, token, card.challengeId, answer);
+      const result = await api.submitAnswer(roomCode, token, card.challengeId, answer, board.round);
       if (result.alreadySolved) {
         setFeedback({ kind: 'already', text: 'Correct! A teammate solved it first, so it only counts once.' });
       } else if (result.correct) {

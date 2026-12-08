@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../components/Button';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/Spinner';
@@ -80,11 +80,15 @@ export function RolePage() {
       >
         {revealed ? 'Hide my role' : 'Reveal my role'}
       </Button>
-      {/* REDO STAND-IN (Gabriella): the redo has no round engine yet, so this link is how players
-          reach the challenges. Jiya's role reveal above is unchanged. */}
-      <p>
-        <Link to={`/room/${encodeURIComponent(code)}/challenge`}>Go to the challenges</Link>
-      </p>
+      {state.phase === 'GAME_OVER' ? (
+        <Button variant="secondary" onClick={() => navigate(`/room/${code}/result`)}>
+          See the results
+        </Button>
+      ) : (
+        <Button variant="secondary" onClick={() => navigate(`/room/${code}/play`)}>
+          Continue to game
+        </Button>
+      )}
     </section>
   );
 }

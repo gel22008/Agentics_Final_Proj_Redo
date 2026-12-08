@@ -8,14 +8,20 @@ import type {
   ChallengeType,
   GameApi,
   GamePhase,
+  GameSnapshot,
   JoinResult,
+  MatchResults,
   Phase,
   PrivateState,
   Role,
   Room,
   RoomStatus,
+  SabotageAction,
+  SabotageResult,
   StartResult,
+  VoteResult,
   Winner,
+  WinReason,
 } from './types';
 
 /*
@@ -68,6 +74,7 @@ interface ChallengeBoardWire {
   deadline: string | null;
   seconds_remaining: number | null;
   challenges: ChallengeWire[];
+  clue_hidden_until?: string | null;
   winner: Winner | null;
 }
 
@@ -101,6 +108,101 @@ function toPrivateState(w: PrivateStateWire, code: string): PrivateState {
     (waiting ? w.my_role !== null || w.round !== 0 : !ROLES.includes(w.my_role as Role) || w.round < 1 || w.round > 5)
   ) throw new ApiError('UNKNOWN');
   return { roomCode: w.room_code, phase: w.phase, round: w.round, myPlayerId: w.my_player_id, myRole: w.my_role };
+}
+
+interface GameSnapshotWire {
+  room_code: string;
+  state_version: number;
+  phase: Phase;
+  round: number;
+  final_round: number;
+  phase_deadline: string | null;
+  seconds_remaining: number | null;
+  solved_count: number;
+  escape_target: number;
+  me: { player_id: string; display_name: string; is_host: boolean; is_active: boolean; role: Role };
+  players: { player_id: string; display_name: string; is_host: boolean; is_active: boolean; connected: boolean }[];
+  voting: {
+    votes_cast: number;
+    eligible_voters: number;
+    has_voted: boolean;
+    my_vote: string | null;
+    can_eliminate: boolean;
+    threshold: number;
+  } | null;
+  sabotage: { remaining: number; used_this_round: SabotageAction | null; can_act: boolean } | null;
+  effects: { time_reduced: boolean; clue_hidden_until: string | null };
+  last_round: { round: number; votes_cast: number; eliminated_player_id: string | null; elimination_round: boolean } | null;
+  result: { winner: Winner; reason: WinReason } | null;
+}
+
+interface ResultsWire {
+  winner: Winner;
+  reason: WinReason;
+  solved_count: number;
+  final_round: number;
+  completed_at: string;
+  players: { player_id: string; role: Role; score: number }[];
+}
+
+/** Reject anything that doesn't look like this room's snapshot, rather than render it. */
+function toGameSnapshot(w: GameSnapshotWire, code: string): GameSnapshot {
+  if (
+    !w || w.room_code !== code || !PHASES.includes(w.phase) || !Number.isInteger(w.state_version) ||
+    !Number.isInteger(w.round) || w.round < 1 || w.round > 5 || !w.me || !ROLES.includes(w.me.role) ||
+    !Array.isArray(w.players)
+  ) throw new ApiError('UNKNOWN');
+  return {
+    roomCode: w.room_code,
+    stateVersion: w.state_version,
+    phase: w.phase,
+    round: w.round,
+    finalRound: w.final_round,
+    phaseDeadline: w.phase_deadline,
+    secondsRemaining: w.seconds_remaining,
+    solvedCount: w.solved_count,
+    escapeTarget: w.escape_target,
+    me: { id: w.me.player_id, name: w.me.display_name, isHost: w.me.is_host, isActive: w.me.is_active, role: w.me.role },
+    players: w.players.map((p) => ({
+      id: p.player_id,
+      name: p.display_name,
+      isHost: p.is_host,
+      isActive: p.is_active,
+      connected: p.connected,
+    })),
+    voting: w.voting && {
+      votesCast: w.voting.votes_cast,
+      eligibleVoters: w.voting.eligible_voters,
+      hasVoted: w.voting.has_voted,
+      myVote: w.voting.my_vote,
+      canEliminate: w.voting.can_eliminate,
+      threshold: w.voting.threshold,
+    },
+    sabotage: w.sabotage && {
+      remaining: w.sabotage.remaining,
+      usedThisRound: w.sabotage.used_this_round,
+      canAct: w.sabotage.can_act,
+    },
+    effects: { timeReduced: w.effects.time_reduced, clueHiddenUntil: w.effects.clue_hidden_until },
+    lastRound: w.last_round && {
+      round: w.last_round.round,
+      votesCast: w.last_round.votes_cast,
+      eliminatedPlayerId: w.last_round.eliminated_player_id,
+      eliminationRound: w.last_round.elimination_round,
+    },
+    result: w.result,
+  };
+}
+
+function toResults(w: ResultsWire): MatchResults {
+  return {
+    winner: w.winner,
+    reason: w.reason,
+    solvedCount: w.solved_count,
+    finalRound: w.final_round,
+    completedAt: w.completed_at,
+    players: w.players.map((p) => ({ id: p.player_id, role: p.role, score: p.score })),
+  };
 }
 
 // ---- Mapping ----
@@ -159,6 +261,7 @@ function toChallengeBoard(w: ChallengeBoardWire): ChallengeBoard {
       status: c.status,
       attemptsLeft: c.attempts_left,
     })),
+    clueHiddenUntil: w.clue_hidden_until ?? null,
     winner: w.winner,
   };
 }
@@ -235,14 +338,31 @@ export function createHttpApi(baseUrl: string, fetchImpl: typeof fetch = fetch):
     async getChallenges(code, token) {
       return toChallengeBoard(await request<ChallengeBoardWire>(`${seg(code)}/challenges`, { method: 'GET', token }));
     },
-    async submitAnswer(code, token, challengeId, answer) {
-      return toAnswerResult(
-        await request<AnswerResultWire>(`${seg(code)}/answers`, {
-          method: 'POST',
-          body: { challenge_id: challengeId, answer },
-          token,
-        }),
+    async submitAnswer(code, token, challengeId, answer, round) {
+      const body: Record<string, unknown> = { challenge_id: challengeId, answer };
+      if (round !== undefined) body.round = round;
+      return toAnswerResult(await request<AnswerResultWire>(`${seg(code)}/answers`, { method: 'POST', body, token }));
+    },
+    async getGame(code, token) {
+      return toGameSnapshot(await request<GameSnapshotWire>(`${seg(code)}/game`, { method: 'GET', token }), code);
+    },
+    async castVote(code, token, round, candidateId): Promise<VoteResult> {
+      const w = await request<{ round: number; phase: GamePhase; state_version: number }>(`${seg(code)}/votes`, {
+        method: 'POST',
+        body: { round, candidate_player_id: candidateId },
+        token,
+      });
+      return { round: w.round, phase: w.phase, stateVersion: w.state_version };
+    },
+    async sabotage(code, token, round, action): Promise<SabotageResult> {
+      const w = await request<{ round: number; action: SabotageAction; remaining_sabotages: number; state_version: number }>(
+        `${seg(code)}/sabotage`,
+        { method: 'POST', body: { round, action }, token },
       );
+      return { round: w.round, action: w.action, remainingSabotages: w.remaining_sabotages, stateVersion: w.state_version };
+    },
+    async getResults(code, token) {
+      return toResults(await request<ResultsWire>(`${seg(code)}/results`, { method: 'GET', token }));
     },
   };
 }

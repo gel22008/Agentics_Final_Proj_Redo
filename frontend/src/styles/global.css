@@ -23,9 +23,20 @@ body {
 }
 
 h1,
-h2 {
+h2,
+h3 {
   margin: 0 0 var(--space-2);
   line-height: var(--leading-tight);
+  text-wrap: balance;
+}
+
+h1,
+h2 {
+  letter-spacing: var(--tracking-tight);
+}
+
+h3 {
+  font-weight: var(--weight-semibold);
 }
 
 h1 {
@@ -38,6 +49,14 @@ h2 {
 
 p {
   margin: 0 0 var(--space-3);
+  text-wrap: pretty;
+}
+
+/* Changing numbers (counts, steps) shouldn't shift width. */
+.lobby__count,
+.phase__step,
+.room-code {
+  font-variant-numeric: tabular-nums;
 }
 
 a {
@@ -67,6 +86,24 @@ a {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+}
+
+.skip-link {
+  position: fixed;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 10;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  transform: translateY(calc(-100% - var(--space-3)));
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+.app-history {
+  font-size: var(--text-sm);
 }
 
 .app-header {
@@ -186,7 +223,7 @@ a {
   color: var(--color-text-muted);
 }
 
-.lobby__code-value {
+.lobby__code-display {
   margin: var(--space-1) 0 var(--space-3);
   font-size: var(--text-code);
   overflow-wrap: anywhere;
@@ -249,15 +286,18 @@ a {
   font-weight: var(--weight-bold);
   padding: 0 var(--space-2);
   border-radius: var(--radius-pill);
-  color: var(--color-on-accent);
+  /* Plain tags (e.g. role names on the results page) sit on dark surfaces. */
+  color: var(--color-text);
 }
 
 .tag--host {
   background: var(--color-coral);
+  color: var(--color-on-accent);
 }
 
 .tag--you {
   background: var(--color-cyan);
+  color: var(--color-on-accent);
 }
 
 .lobby__actions {
@@ -279,4 +319,34 @@ a {
   margin: 0;
   color: var(--color-danger);
   font-size: var(--text-sm);
+}
+
+/* ---- Helpers ---- */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Decorative glows may extend past the viewport; never let them cause horizontal scroll. */
+.app-shell {
+  overflow-x: clip;
+}
+
+.app-main--wide {
+  max-width: var(--content-wide);
+  padding-top: var(--space-4);
+}
+
+@media (min-width: 64rem) {
+  .app-main--wide {
+    padding-top: var(--space-7);
+  }
 }

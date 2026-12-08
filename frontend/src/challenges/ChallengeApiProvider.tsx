@@ -10,13 +10,20 @@ export function ChallengeApiProvider({ api, children }: { api: ChallengeApi; chi
   return <ChallengeApiContext.Provider value={api}>{children}</ChallengeApiContext.Provider>;
 }
 
-export function useChallengeApi(): ChallengeApi {
-  const api = useContext(ChallengeApiContext);
-  if (!api) throw new Error('useChallengeApi must be used inside <ChallengeApiProvider>');
-  return api;
-}
-
 /** The challenge screen always talks to the real server (there is no challenge mock). */
 export function createChallengeApiFromEnv(): ChallengeApi {
   return createHttpChallengeApi(import.meta.env.VITE_API_URL ?? 'http://localhost:8000');
+}
+
+let defaultApi: ChallengeApi | null = null;
+
+/**
+ * Tests pass a fake through <ChallengeApiProvider>. Without a provider (the real app), the
+ * screen uses the server from VITE_API_URL, so the team's main.tsx doesn't need to change.
+ */
+export function useChallengeApi(): ChallengeApi {
+  const api = useContext(ChallengeApiContext);
+  if (api) return api;
+  defaultApi ??= createChallengeApiFromEnv();
+  return defaultApi;
 }

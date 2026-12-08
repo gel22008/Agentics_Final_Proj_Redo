@@ -129,4 +129,21 @@ describe('HomePage', () => {
       playerToken: 'token-p1',
     });
   });
+
+  it('landing: the full tagline is in the DOM on first render and the forms are usable at once', () => {
+    renderApp('/', fakeApi());
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Escape the System');
+    expect(screen.getByLabelText('Your name')).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Create room' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Join room' })).toBeEnabled();
+  });
+
+  it('landing: explains the five phases in order, the roles and how each side wins', () => {
+    renderApp('/', fakeApi());
+    const phases = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(phases.slice(0, 5)).toEqual(['Sabotage', 'Challenge', 'Discussion', 'Voting', 'Results']);
+    expect(screen.getByRole('heading', { name: 'The team escapes' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'The Mafia wins' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reveal the hidden role' })).toBeInTheDocument();
+  });
 });
